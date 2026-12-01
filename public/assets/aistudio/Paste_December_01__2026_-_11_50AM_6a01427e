@@ -1,0 +1,683 @@
+Ich habe die Webseite komplett durchgelesen und nachgebaut. Farben, Karten und Schrift bleiben die der App. Nur Aufbau und Verhalten kommen von der Seite. Ich habe nichts kompiliert, schick mir bei Fehlern die Meldung.
+
+## Was sich ändert
+
+- **Noten-Liste:** Alle Fächer stehen in einer Karte als Klapp-Liste. Ein Fach zeigt links den Namen und rechts den Schnitt mit Pfeil. Oben gibt es "Alle ausklappen / einklappen".
+- **Aufgeklappt:** Zeugnisnote, dann jede Note als Zeile (Datum, Beschreibung kursiv, Note), Testnoten mit ★ und unten der Knopf **Details**.
+- **Details-Seite** (Zurück-Pfeil, auch die Zurück-Geste):
+  1. **Durchschnittsnote** (groß, mit "inkl. Testnoten · ohne: …")
+  2. **Notenverhältnis** (positiv ab 6 / negativ)
+  3. **Mittelwert-Rechner:** echte Noten und Testnoten als Chips, Testnoten mit ✕, darunter Eingabe mit "Hinzufügen"
+  4. **Rettungsrechner:** Ziel-Ø und Anzahl, Ergebnis sofort
+  5. **Trend:** Diagramm mit Noten und laufendem Schnitt
+- **Fehlstunden:** neue Karte "Fehlzeit in %" (siehe unten, mit einer Einschränkung).
+
+Die Testnoten und der Rettungsrechner sind damit aus der Liste in die Details gewandert.
+
+---
+
+## 1. `GradesViewModel.kt`
+
+**Imports ergänzen:**
+```kotlin
+import com.myuntis.app.domain.model.Lesson
+import java.time.DayOfWeek
+import java.time.Duration
+import java.time.temporal.TemporalAdjusters
+```
+
+**Oben in der Datei ergänzen** (außerhalb der Klassen):
+```kotlin
+// ── Absence rules (adjust to your school) ─────────────────────
+object AbsenceRules {
+    const val SCHOOL_WEEKS   = 33       // teaching weeks per school year
+    const val LESSON_MIN     = 50       // minutes per lesson
+    const val LIMIT_PERCENT  = 25f      // guide value: max. % of missed lessons
+
+    fun hoursOf(a: Absence): Int {
+        val minutes = Duration.between(a.startTime, a.endTime).toMinutes()
+        return maxOf(1, Math.round(minutes / LESSON_MIN.toFloat()))
+    }
+}
+
+/** Typical lessons per week, taken from the timetable (median of the loaded weeks). */
+fun estimateWeeklyHours(lessons: List<Lesson>): Int {
+    val perWeek = lessons
+        .filter { it.subject.shortName != "EVT" }
+        .groupBy { it.date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+        .map { (_, l) ->
+            l.sumOf { x ->
+                val m = Duration.between(x.startTime, x.endTime).toMinutes()
+                maxOf(1, Math.round(m / AbsenceRules.LESSON_MIN.toFloat()))
+            }
+        }
+        .filter { it > 0 }
+        .sorted()
+    return if (perWeek.isEmpty()) 0 else perWeek[perWeek.size / 2]
+}
+```
+
+**In `GradesUiState`** drei Felder im Konstruktor ergänzen:
+```kotlin
+val detailLessonId: Int? = null,
+val expanded: Set<Int> = emptySet(),          // open panels (lessonIds)
+val weeklyHours: Int = 0,                     // estimate from the timetable
+```
+
+**In `GradesViewModel`:**
+
+Im `init` ergänzen:
+```kotlin
+cache.get<List<Lesson>>(CacheKeys.TIMETABLE)?.let { l ->
+    _uiState.update { it.copy(weeklyHours = estimateWeeklyHours(l)) }
+}
+viewModelScope.launch {
+    cache.flow<List<Lesson>>(CacheKeys.TIMETABLE).collect { l ->
+        if (l != null) _uiState.update { it.copy(weeklyHours = estimateWeeklyHours(l)) }
+    }
+}
+```
+In `selectYear` im `copy(...)` ergänzen: `detailLessonId = null, expanded = emptySet(),`. Neue Funktionen:
+```kotlin
+// ── Accordion + detail page ───────────────────────────────────
+fun toggleExpanded(id: Int) = _uiState.update {
+    it.copy(expanded = if (id in it.expanded) it.expanded - id else it.expanded + id)
+}
+
+fun setAllExpanded(open: Boolean) = _uiState.update { s ->
+    s.copy(expanded = if (open) s.subjects.map { it.lessonId }.toSet() else emptySet())
+}
+
+fun openDetail(id: Int) = _uiState.update { it.copy(detailLessonId = id) }
+fun closeDetail()       = _uiState.update { it.copy(detailLessonId = null) }
+```
+
+---
+
+## 2. `GradesScreen.kt`
+
+**Imports ergänzen:**
+```kotlin
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.text.font.FontStyle
+```
+
+### a) Details-Seite einhängen
+Am **Anfang** von `GradesScreen(...)`, direkt nach `val uiState by ...`:
+```kotlin
+// The detail page of one subject replaces the whole screen
+val detail = uiState.detailLessonId?.let { id -> uiState.subjects.firstOrNull { it.lessonId == id } }
+if (detail != null) {
+    SubjectDetailScreen(
+        subject     = detail,
+        uiState     = uiState,
+        onBack      = viewModel::closeDetail,
+        onAddSim    = { viewModel.addSimGrade(detail.lessonId, it) },
+        onRemoveSim = { viewModel.removeSimGrade(detail.lessonId, it) }
+    )
+    return
+}
+```
+
+### b) Löschen
+Entferne diese Funktionen: `SubjectGradeCard`, `GradeEntryRow`, `SimSection`, `GoalCalculator`. Behalten: `GoalText`.
+
+### c) Neu: Liste im Klapp-Stil
+```kotlin
+private fun fmt1(v: Float) = String.format(Locale.GERMAN, "%.1f", v)
+private fun fmt2(v: Float) = String.format(Locale.GERMAN, "%.2f", v)
+
+@Composable
+private fun RegisterTab(uiState: GradesUiState, viewModel: GradesViewModel) {
+    if (uiState.subjects.isEmpty()) {
+        EmptyState("📋", "Keine Noten",
+            "Für dieses Schuljahr wurden noch keine Noten eingetragen.")
+        return
+    }
+    val allOpen = uiState.subjects.all { it.lessonId in uiState.expanded }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+    ) {
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { viewModel.setAllExpanded(!allOpen) }) {
+                    Text(if (allOpen) "Alle einklappen" else "Alle ausklappen")
+                }
+            }
+        }
+        item {
+            Card(
+                modifier  = Modifier.fillMaxWidth(),
+                shape     = RoundedCornerShape(14.dp),
+                colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(2.dp)
+            ) {
+                Column {
+                    uiState.subjects.forEachIndexed { index, subject ->
+                        SubjectPanel(
+                            subject   = subject,
+                            average   = uiState.averageOf(subject),
+                            sim       = uiState.sim[subject.lessonId].orEmpty(),
+                            expanded  = subject.lessonId in uiState.expanded,
+                            onToggle  = { viewModel.toggleExpanded(subject.lessonId) },
+                            onDetails = { viewModel.openDetail(subject.lessonId) }
+                        )
+                        if (index < uiState.subjects.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun SubjectPanel(
+    subject: SubjectWithGrades,
+    average: Float,
+    sim: List<SimGrade>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onDetails: () -> Unit
+) {
+    val arrow by animateFloatAsState(if (expanded) 180f else 0f, label = "arrow")
+    val dateFmt = DateTimeFormatter.ofPattern("dd.MM.yy")
+
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        // ── Header ───────────────────────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                subject.subjectShort,
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                fmt1(average) + if (sim.isNotEmpty()) " ★" else "",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Black,
+                color = gradeColor(average)
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.Outlined.KeyboardArrowDown, null,
+                Modifier.size(22.dp).rotate(arrow),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // ── Body ─────────────────────────────────────────────
+        if (expanded) {
+            if (subject.finalMarkName.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.2f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Zeugnisnote", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text(subject.finalMarkName, style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+
+            subject.entries.forEach { e ->
+                PanelRow(
+                    left = e.date.format(dateFmt),
+                    text = e.description.ifBlank { e.examType.ifBlank { "Beurteilung" } },
+                    value = e.markName, color = gradeColor(e.markValue), italic = true
+                )
+            }
+            sim.forEach { g ->
+                PanelRow(left = "★", text = "Testnote", value = g.label,
+                    color = gradeColor(g.value), italic = false)
+            }
+
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.End
+            ) {
+                OutlinedButton(onClick = onDetails) { Text("Details") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelRow(left: String, text: String, value: String, color: Color, italic: Boolean) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(left, Modifier.width(62.dp), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text, Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+            maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = color)
+    }
+}
+```
+
+### d) Neu: Details-Seite
+```kotlin
+// =============================================================
+// DETAIL PAGE
+// =============================================================
+@Composable
+private fun SubjectDetailScreen(
+    subject: SubjectWithGrades,
+    uiState: GradesUiState,
+    onBack: () -> Unit,
+    onAddSim: (String) -> Boolean,
+    onRemoveSim: (Int) -> Unit
+) {
+    BackHandler(onBack = onBack)
+
+    val sim    = uiState.sim[subject.lessonId].orEmpty()
+    val real   = subject.entries.sortedBy { it.date }
+    val values = real.map { it.markValue } + sim.map { it.value }
+    val avg    = if (values.isEmpty()) 0f else values.average().toFloat()
+    val avgWithoutSim = if (real.isEmpty()) 0f else real.map { it.markValue }.average().toFloat()
+    val positive = values.count { it >= 6f }
+    val negative = values.size - positive
+
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+            Column {
+                Text(subject.subjectShort, style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold)
+                if (subject.teachers.isNotBlank()) {
+                    Text(subject.teachers, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // ── 1. Average ───────────────────────────────────
+            DetailCard("Durchschnittsnote") {
+                Text(fmt2(avg), style = MaterialTheme.typography.displaySmall,
+                    fontWeight = FontWeight.Black, color = gradeColor(avg))
+                if (sim.isNotEmpty()) {
+                    Text(
+                        "inkl. ${sim.size} Testnote${if (sim.size == 1) "" else "n"} · ohne: ${fmt2(avgWithoutSim)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            // ── 2. Ratio ─────────────────────────────────────
+            DetailCard("Notenverhältnis") {
+                Row(horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                    Column {
+                        Text("$positive", style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black, color = gradeColor(8f))
+                        Text("positiv (ab 6)", style = MaterialTheme.typography.labelMedium)
+                    }
+                    Column {
+                        Text("$negative", style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Black, color = gradeColor(5f))
+                        Text("negativ (unter 6)", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+
+            // ── 3. Mean calculator ───────────────────────────
+            DetailCard("Mittelwert-Rechner") {
+                Text(
+                    "Füge Testnoten hinzu und sieh, wie sich dein Schnitt ändert.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    real.forEach { e -> GradeChip(e.markName, e.markValue, sim = false, onRemove = null) }
+                    sim.forEachIndexed { i, g ->
+                        GradeChip(g.label, g.value, sim = true, onRemove = { onRemoveSim(i) })
+                    }
+                }
+                GradeInputRow(onAdd = onAddSim)
+            }
+
+            // ── 4. Rescue calculator ─────────────────────────
+            DetailCard("Rettungsrechner") {
+                Text(
+                    "Welche Note brauchst du für deinen Wunsch-Ø?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                RescueCalculator(current = values)
+            }
+
+            // ── 5. Trend ─────────────────────────────────────
+            DetailCard("Trend") {
+                if (values.size < 2) {
+                    Text("Für einen Verlauf braucht es mindestens zwei Noten.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    TrendChart(values = values, simFrom = real.size)
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun DetailCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(
+        modifier  = Modifier.fillMaxWidth(),
+        shape     = RoundedCornerShape(16.dp),
+        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun GradeChip(label: String, value: Float, sim: Boolean, onRemove: (() -> Unit)?) {
+    val color = gradeColor(value)
+    val surface = MaterialTheme.colorScheme.surface
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = color.copy(alpha = 0.12f).compositeOver(surface),
+        border = BorderStroke(
+            1.dp, if (sim) MaterialTheme.colorScheme.primary else color.copy(alpha = 0.5f)
+        )
+    ) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (sim) Text("★", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = color)
+            if (onRemove != null) {
+                Icon(
+                    Icons.Outlined.Close, "Entfernen",
+                    Modifier.size(16.dp).clickable(onClick = onRemove),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GradeInputRow(onAdd: (String) -> Boolean) {
+    var text by remember { mutableStateOf("") }
+    var invalid by remember { mutableStateOf(false) }
+
+    fun submit() {
+        if (text.isBlank()) return
+        if (onAdd(text)) { text = ""; invalid = false } else invalid = true
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { if (it.length <= 6) { text = it; invalid = false } },
+                modifier = Modifier.weight(1f),
+                label = { Text("z. B. 8, 8+, 7/8") },
+                singleLine = true,
+                isError = invalid,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() })
+            )
+            Button(onClick = { submit() }) { Text("Hinzufügen") }
+        }
+        if (invalid) {
+            Text(
+                "Ungültige Note. Erlaubt: 1 bis 10, zum Beispiel 8, 8+, 8- oder 7/8.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error
+            )
+        }
+    }
+}
+
+@Composable
+private fun RescueCalculator(current: List<Float>) {
+    var targetText by remember { mutableStateOf("") }
+    var countText by remember { mutableStateOf("1") }
+
+    val target = parseGrade(targetText)
+    val count = countText.toIntOrNull()?.takeIf { it in 1..20 }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = targetText,
+                onValueChange = { if (it.length <= 5) targetText = it },
+                modifier = Modifier.weight(1.4f),
+                label = { Text("Ziel-Ø (z. B. 9)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next)
+            )
+            OutlinedTextField(
+                value = countText,
+                onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) countText = it },
+                modifier = Modifier.weight(1f),
+                label = { Text("Noten") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done)
+            )
+        }
+
+        Text(
+            "Aktuell: Ø ${if (current.isEmpty()) "–" else fmt2(current.average().toFloat())} mit ${current.size} Noten",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        when {
+            targetText.isBlank() -> {}
+            target == null -> Text(
+                "Ungültiges Ziel. Erlaubt: 1 bis 10, zum Beispiel 9 oder 8,5.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error
+            )
+            count == null -> Text(
+                "Anzahl der Noten: 1 bis 20.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error
+            )
+            else -> GoalText(goalFor(current, target, count), count)
+        }
+    }
+}
+
+@Composable
+private fun TrendChart(values: List<Float>, simFrom: Int) {
+    val lineColor = MaterialTheme.colorScheme.primary
+    val avgColor  = Color(0xFFE44D25)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val dotFill   = MaterialTheme.colorScheme.surface
+    val running   = values.indices.map { i -> values.take(i + 1).average().toFloat() }
+
+    Row(Modifier.fillMaxWidth().height(180.dp)) {
+        Column(
+            Modifier.fillMaxHeight().padding(end = 6.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            (10 downTo 4).forEach {
+                Text("$it", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        androidx.compose.foundation.Canvas(Modifier.weight(1f).fillMaxHeight()) {
+            val padY = 8.dp.toPx()
+            val padX = 10.dp.toPx()
+            val top = padY
+            val bottom = size.height - padY
+            fun y(v: Float) = bottom - (v.coerceIn(4f, 10f) - 4f) / 6f * (bottom - top)
+            fun x(i: Int) = padX + i * (size.width - 2 * padX) / (values.size - 1)
+
+            for (g in 4..10) {
+                drawLine(gridColor, Offset(0f, y(g.toFloat())), Offset(size.width, y(g.toFloat())), 1.dp.toPx())
+            }
+
+            val gradePath = Path()
+            val avgPath = Path()
+            values.forEachIndexed { i, v ->
+                if (i == 0) { gradePath.moveTo(x(i), y(v)); avgPath.moveTo(x(i), y(running[i])) }
+                else { gradePath.lineTo(x(i), y(v)); avgPath.lineTo(x(i), y(running[i])) }
+            }
+            drawPath(gradePath, lineColor, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(
+                avgPath, avgColor,
+                style = Stroke(2.dp.toPx(), cap = StrokeCap.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
+            )
+
+            values.forEachIndexed { i, v ->
+                val center = Offset(x(i), y(v))
+                if (i >= simFrom) {                       // test grade = hollow dot
+                    drawCircle(dotFill, 5.dp.toPx(), center)
+                    drawCircle(lineColor, 5.dp.toPx(), center, style = Stroke(2.dp.toPx()))
+                } else {
+                    drawCircle(lineColor, 5.dp.toPx(), center)
+                }
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(lineColor))
+            Text("Note", style = MaterialTheme.typography.labelSmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(avgColor))
+            Text("Ø bis dahin", style = MaterialTheme.typography.labelSmall)
+        }
+        if (values.size > simFrom) {
+            Text("○ = Testnote", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+```
+
+### e) Fehlstunden: neue Karte
+In `AbsencesContent` direkt unter `item { AbsenceStatsCard(uiState.absenceStats) }` ergänzen:
+```kotlin
+item { AbsencePercentCard(uiState.absences, uiState.weeklyHours) }
+```
+Neu:
+```kotlin
+@Composable
+private fun AbsencePercentCard(absences: List<Absence>, weeklyHours: Int) {
+    if (weeklyHours <= 0) return
+
+    val missed = absences.sumOf { AbsenceRules.hoursOf(it) }
+    val total  = weeklyHours * AbsenceRules.SCHOOL_WEEKS
+    val pct    = missed * 100f / total
+    val limit  = AbsenceRules.LIMIT_PERCENT
+    val color  = when {
+        pct >= limit        -> MaterialTheme.colorScheme.error
+        pct >= limit * 0.6f -> gradeColor(6f)
+        else                -> Color(0xFF2E7D32)
+    }
+
+    Card(
+        modifier  = Modifier.fillMaxWidth(),
+        shape     = RoundedCornerShape(14.dp),
+        colors    = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Fehlzeit in %", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                String.format(Locale.GERMAN, "%.1f %%", pct),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black, color = color
+            )
+            Text(
+                "$missed von ca. $total Unterrichtsstunden",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            LinearProgressIndicator(
+                progress = { (pct / limit).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                color = color,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
+                strokeCap = StrokeCap.Round
+            )
+            Text(
+                "Richtwert: ${limit.toInt()} % Fehlzeit (Balken = Anteil an dieser Grenze)",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Schätzung: ca. $weeklyHours Wochenstunden × ${AbsenceRules.SCHOOL_WEEKS} Unterrichtswochen",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+```
+
+---
+
+## Wichtig bei den Fehlstunden
+
+Die Webseite rechnet die Fehlzeit mit Wochenstunden pro Fach, die dort als Demo-Zahlen fest eingetragen sind. Die App hat die Zahlen nicht, deshalb **schätze ich sie**:
+
+- **Wochenstunden** nehme ich aus deinem Stundenplan (Mittelwert der geladenen Wochen, ohne Veranstaltungen).
+- **33 Unterrichtswochen** und **50 Minuten pro Stunde** stehen in `AbsenceRules` oben im ViewModel. Korrigiere die 33, wenn dein Schuljahr mehr oder weniger Wochen hat. Dein Schuljahr 2026/27 läuft vom 7.9. bis 11.6., das sind rund 40 Kalenderwochen abzüglich Ferien.
+- Ob **25 %** als Richtwert für deine Schule stimmt, weiß ich nicht. Das ist der Wert der Webseite.
+
+**Die Balken pro Fach gibt es nicht.** Untis liefert zu einer Fehlzeit keinen Fachbezug, nur Datum und Uhrzeit. Fach für Fach müsste man das über den Stundenplan zuordnen. Das wäre eine eigene, ungenaue Rechnung, die ich nicht eingebaut habe.
+
+Weicht die Prozentzahl stark von dem ab, was die Schule sagt, schick mir die Zahlen, die dort stehen. Dann passe ich die Konstanten an.
+
+## Testen
+
+1. Noten → Register: Fächer klappen auf und zu, "Alle ausklappen" öffnet alle.
+2. **Details** bei einem Fach: Durchschnitt, Verhältnis, Chips. Die Zurück-Geste führt zur Liste zurück.
+3. Testnote `10` eingeben: Schnitt, Chip (★ mit ✕) und Trend ändern sich. In der Liste erscheint ein ★ neben dem Schnitt, und oben steht "Simulation aktiv".
+4. Rettungsrechner: Ziel `9`, Anzahl `2` eingeben.
+5. Fehlstunden: Die Karte "Fehlzeit in %" erscheint unter der Übersicht, sobald der Stundenplan einmal geladen wurde.

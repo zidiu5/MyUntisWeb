@@ -1,4 +1,5 @@
-import { SubjectWithGrades } from '../types/untis';
+import { Absence, Lesson, SubjectWithGrades } from '../types/untis';
+import { mondayOf, timeToMinutes } from './dates';
 
 export interface SimGradeEntry {
   label: string;
@@ -11,6 +12,33 @@ export interface ComputedSubjectStat {
   realAvg: number;
   reportMark: number;
   hasSim: boolean;
+}
+
+export const ABSENCE_RULES = {
+  SCHOOL_WEEKS: 33,
+  LESSON_MIN: 50,
+  LIMIT_PERCENT: 25,
+} as const;
+
+export function hoursOfAbsence(a: Pick<Absence, 'startTime' | 'endTime'>): number {
+  const minutes = Math.max(0, timeToMinutes(a.endTime) - timeToMinutes(a.startTime));
+  return Math.max(1, Math.round(minutes / ABSENCE_RULES.LESSON_MIN));
+}
+
+export function estimateWeeklyHours(lessons: Lesson[]): number {
+  const weekTotals = new Map<string, number>();
+  for (const l of lessons) {
+    if (l.subject.shortName === 'EVT' || l.code === 'CANCELLED') continue;
+    const mon = mondayOf(l.date);
+    const minutes = Math.max(0, timeToMinutes(l.endTime) - timeToMinutes(l.startTime));
+    const hrs = Math.max(1, Math.round(minutes / ABSENCE_RULES.LESSON_MIN));
+    weekTotals.set(mon, (weekTotals.get(mon) || 0) + hrs);
+  }
+  const sorted = Array.from(weekTotals.values())
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return 0;
+  return sorted[Math.floor(sorted.length / 2)];
 }
 
 export function parseGradeInput(raw: string): number | null {
@@ -39,23 +67,59 @@ export function parseGradeInput(raw: string): number | null {
   return null;
 }
 
-export function goalNeededFor(values: number[], target: number): string {
+export interface RescueGoalResult {
+  status: 'reached' | 'impossible' | 'safe' | 'needed';
+  neededEach: number;
+  message: string;
+}
+
+export function goalFor(values: number[], target: number, count = 1): RescueGoalResult {
+  const safeCount = Math.max(1, Math.min(20, Math.round(count)));
   const n = values.length;
-  if (n === 0) return `Du brauchst mindestens ${target.toFixed(1)}`;
+  if (n === 0) {
+    return {
+      status: 'needed',
+      neededEach: target,
+      message: `Du brauchst im Schnitt mindestens ${target.toFixed(2).replace('.', ',')}`,
+    };
+  }
   const sum = values.reduce((a, b) => a + b, 0);
   const currentAvg = sum / n;
-  if (Math.round(currentAvg) >= target) {
-    return 'Bereits erreicht';
+  if (currentAvg >= target) {
+    return {
+      status: 'reached',
+      neededEach: 0,
+      message: `Bereits erreicht (aktuell Ø ${currentAvg.toFixed(2).replace('.', ',')})`,
+    };
   }
-  const threshold = target - 0.5;
-  const needed = threshold * (n + 1) - sum;
-  if (needed > 10) {
-    return `Mit 1 Note nicht erreichbar (bräuchte ${needed.toFixed(2)})`;
+  const neededEach = (target * (n + safeCount) - sum) / safeCount;
+  if (neededEach > 10) {
+    return {
+      status: 'impossible',
+      neededEach,
+      message: `Mit ${safeCount} ${safeCount === 1 ? 'Note' : 'Noten'} nicht erreichbar (bräuchte Ø ${neededEach.toFixed(2).replace('.', ',')})`,
+    };
   }
-  if (needed <= 4) {
-    return 'Fast sicher erreicht (≥ 4.0)';
+  if (neededEach <= 1) {
+    return {
+      status: 'safe',
+      neededEach,
+      message: 'Fast sicher erreicht (≥ 1,0)',
+    };
   }
-  return `Nächste Note mindestens ${needed.toFixed(2)}`;
+  const formatted = neededEach.toFixed(2).replace('.', ',');
+  return {
+    status: 'needed',
+    neededEach,
+    message:
+      safeCount === 1
+        ? `Nächste Note mindestens ${formatted}`
+        : `Im Schnitt ${formatted} in den nächsten ${safeCount} Noten`,
+  };
+}
+
+export function goalNeededFor(values: number[], target: number): string {
+  return goalFor(values, target, 1).message;
 }
 
 export function computeSubjectStats(
