@@ -86,17 +86,17 @@ function groupSideBySide(dayLessons: Lesson[]): PositionedLesson[] {
 }
 
 function statusOuterColor(lesson: Lesson): string | null {
-  if (lesson.code === 'CANCELLED') return '#FF4444';
-  if (lesson.lessonType === 'EXAM') return '#FFD600';
-  if (lesson.code === 'IRREGULAR' || lesson.code === 'ADDITIONAL') return '#44FF88';
+  if (lesson.code === 'CANCELLED') return '#DC2626';
+  if (lesson.lessonType === 'EXAM') return '#D97706';
+  if (lesson.code === 'IRREGULAR' || lesson.code === 'ADDITIONAL') return '#16A34A';
   return null;
 }
 
 function statusLabel(lesson: Lesson): { text: string; color: string } | null {
-  if (lesson.code === 'CANCELLED') return { text: 'Entfällt', color: '#FF4444' };
-  if (lesson.lessonType === 'EXAM') return { text: 'Prüfung', color: '#D4A000' };
-  if (lesson.code === 'ADDITIONAL') return { text: 'Zusatzstunde', color: '#1B9E5A' };
-  if (lesson.code === 'IRREGULAR') return { text: 'Vertretung / Geändert', color: '#1B9E5A' };
+  if (lesson.code === 'CANCELLED') return { text: 'Entfällt', color: '#DC2626' };
+  if (lesson.lessonType === 'EXAM') return { text: 'Prüfung', color: '#D97706' };
+  if (lesson.code === 'ADDITIONAL') return { text: 'Zusatzstunde', color: '#16A34A' };
+  if (lesson.code === 'IRREGULAR') return { text: 'Vertretung / Geändert', color: '#16A34A' };
   return null;
 }
 
@@ -197,152 +197,146 @@ export function TimetableScreen() {
   const today = todayIso();
 
   return (
-    <div className="flex flex-col h-full">
-      {/* Top header & controls */}
-      <div className="bg-[var(--surface)] border-b border-[var(--outline-variant)]/50 px-4 md:px-6 pt-3 pb-2.5 md:py-3 sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <h1 className="text-lg md:text-xl font-bold text-[var(--on-surface)]">Stundenplan</h1>
-            <div className="flex items-center gap-1.5 md:hidden">
-              {selectedDate !== today && (
-                <button
-                  onClick={() => setSelectedDate(today)}
-                  className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--primary-container)] text-[var(--on-primary-container)] cursor-pointer"
-                >
-                  Heute
-                </button>
-              )}
+    <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 md:py-6 space-y-4">
+      {/* Toolbar */}
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-lg md:text-xl font-bold text-[var(--on-surface)]">Stundenplan</h1>
+          <div className="flex items-center gap-1.5 md:hidden">
+            {selectedDate !== today && (
               <button
-                onClick={loadTimetable}
-                disabled={loading}
-                aria-label="Aktualisieren"
-                className="p-2 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
+                onClick={() => setSelectedDate(today)}
+                className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--primary-container)] text-[var(--on-primary-container)] cursor-pointer"
               >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                Heute
               </button>
-            </div>
+            )}
+            <button
+              onClick={loadTimetable}
+              disabled={loading}
+              aria-label="Aktualisieren"
+              className="p-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface-variant)] cursor-pointer"
+            >
+              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 md:gap-3">
+          {/* View switcher */}
+          <div className="grid grid-cols-3 bg-[var(--surface-variant)]/70 p-0.5 rounded-lg border border-[var(--outline-variant)] md:w-52">
+            {(
+              [
+                { id: 'day', label: 'Tag' },
+                { id: 'week', label: 'Woche' },
+                { id: 'month', label: 'Monat' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                onClick={() => setViewMode(tab.id)}
+                className={`py-1 rounded-md text-xs font-semibold transition cursor-pointer ${
+                  viewMode === tab.id
+                    ? 'bg-[var(--surface)] text-[var(--primary)] shadow-2xs'
+                    : 'text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 md:gap-4">
-            {/* View switcher */}
-            <div className="grid grid-cols-3 bg-[var(--surface-variant)]/60 p-1 rounded-xl md:w-56">
-              {(
-                [
-                  { id: 'day', label: 'Tag' },
-                  { id: 'week', label: 'Woche' },
-                  { id: 'month', label: 'Monat' },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  onClick={() => setViewMode(tab.id)}
-                  className={`py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                    viewMode === tab.id
-                      ? 'bg-[var(--surface)] text-[var(--primary)] shadow-sm'
-                      : 'text-[var(--on-surface-variant)]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+          {/* Date stepper */}
+          <div className="inline-flex items-center justify-between gap-1 bg-[var(--surface)] border border-[var(--outline-variant)] rounded-lg px-1.5 py-1">
+            <button
+              onClick={() => stepDate(-1)}
+              aria-label="Zurück"
+              className="p-1 rounded hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface)] cursor-pointer"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <span className="text-xs font-semibold text-[var(--on-surface)] min-w-[148px] text-center tabular-nums">
+              {headerTitle}
+            </span>
+            <button
+              onClick={() => stepDate(1)}
+              aria-label="Vorwärts"
+              className="p-1 rounded hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface)] cursor-pointer"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
 
-            {/* Date stepper */}
-            <div className="flex items-center justify-between gap-2">
+          <div className="hidden md:flex items-center gap-2">
+            {selectedDate !== today && (
               <button
-                onClick={() => stepDate(-1)}
-                aria-label="Zurück"
-                className="p-1.5 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface)] cursor-pointer"
+                onClick={() => setSelectedDate(today)}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--primary-container)] text-[var(--on-primary-container)] cursor-pointer"
               >
-                <ChevronLeft className="w-5 h-5" />
+                Heute
               </button>
-              <span className="text-sm font-semibold text-[var(--on-surface)] min-w-[155px] text-center">
-                {headerTitle}
-              </span>
-              <button
-                onClick={() => stepDate(1)}
-                aria-label="Vorwärts"
-                className="p-1.5 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface)] cursor-pointer"
-              >
-                <ChevronRight className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="hidden md:flex items-center gap-1.5">
-              {selectedDate !== today && (
-                <button
-                  onClick={() => setSelectedDate(today)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--primary-container)] text-[var(--on-primary-container)] cursor-pointer"
-                >
-                  Heute
-                </button>
-              )}
-              <button
-                onClick={loadTimetable}
-                disabled={loading}
-                aria-label="Aktualisieren"
-                className="p-2 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-              </button>
-            </div>
+            )}
+            <button
+              onClick={loadTimetable}
+              disabled={loading}
+              aria-label="Aktualisieren"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface)] hover:bg-[var(--surface-variant)]/40 text-xs font-semibold text-[var(--on-surface)] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Aktualisieren
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Body */}
-      <div className="flex-1 overflow-y-auto px-3 md:px-6 py-4">
-        <div className="max-w-6xl mx-auto">
-          {error && (
-            <div className="bg-[var(--error-container)] text-[var(--on-error-container)] rounded-2xl p-3 text-xs mb-3 flex items-center justify-between">
-              <span>{error}</span>
-              <button onClick={loadTimetable} className="font-bold underline ml-2 cursor-pointer">
-                Erneut
-              </button>
-            </div>
-          )}
-
-          {viewMode === 'week' && (
-            <WeekGridView
-              mondayIso={mondayOf(selectedDate)}
-              lessons={lessons}
-              darkMode={darkMode}
-              subjectColors={subjectColors}
-              today={today}
-              onSelectLesson={openLessonDetail}
-              onSelectDay={(d) => {
-                setSelectedDate(d);
-                setViewMode('day');
-              }}
-            />
-          )}
-
-          {viewMode === 'day' && (
-            <DayView
-              date={selectedDate}
-              lessons={lessons.filter((l) => l.date === selectedDate)}
-              darkMode={darkMode}
-              subjectColors={subjectColors}
-              loading={loading}
-              onSelectLesson={openLessonDetail}
-            />
-          )}
-
-          {viewMode === 'month' && (
-            <MonthView
-              selectedDate={selectedDate}
-              today={today}
-              lessons={lessons}
-              darkMode={darkMode}
-              subjectColors={subjectColors}
-              onSelectDay={(d) => {
-                setSelectedDate(d);
-                setViewMode('day');
-              }}
-            />
-          )}
+      {error && (
+        <div className="bg-[var(--error-container)] text-[var(--on-error-container)] rounded-xl p-3 text-xs flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={loadTimetable} className="font-bold underline ml-2 cursor-pointer">
+            Erneut
+          </button>
         </div>
-      </div>
+      )}
+
+      {viewMode === 'week' && (
+        <WeekGridView
+          mondayIso={mondayOf(selectedDate)}
+          lessons={lessons}
+          darkMode={darkMode}
+          subjectColors={subjectColors}
+          today={today}
+          onSelectLesson={openLessonDetail}
+          onSelectDay={(d) => {
+            setSelectedDate(d);
+            setViewMode('day');
+          }}
+        />
+      )}
+
+      {viewMode === 'day' && (
+        <DayView
+          date={selectedDate}
+          lessons={lessons.filter((l) => l.date === selectedDate)}
+          darkMode={darkMode}
+          subjectColors={subjectColors}
+          loading={loading}
+          onSelectLesson={openLessonDetail}
+        />
+      )}
+
+      {viewMode === 'month' && (
+        <MonthView
+          selectedDate={selectedDate}
+          today={today}
+          lessons={lessons}
+          darkMode={darkMode}
+          subjectColors={subjectColors}
+          onSelectDay={(d) => {
+            setSelectedDate(d);
+            setViewMode('day');
+          }}
+        />
+      )}
 
       {/* Lesson Detail Modal */}
       {detailLesson && (
@@ -351,7 +345,7 @@ export function TimetableScreen() {
           onClick={() => setDetailLesson(null)}
         >
           <div
-            className="bg-[var(--surface)] w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl max-h-[85vh] overflow-y-auto border border-[var(--outline-variant)]/50"
+            className="bg-[var(--surface)] w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-5 shadow-2xl max-h-[85vh] overflow-y-auto border border-[var(--outline-variant)]"
             onClick={(e) => e.stopPropagation()}
           >
             {(() => {
@@ -366,7 +360,7 @@ export function TimetableScreen() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div
-                        className="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-bold text-sm shrink-0"
+                        className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-xs shrink-0"
                         style={{ backgroundColor: subjCol }}
                       >
                         {detailLesson.subject.shortName}
@@ -375,7 +369,7 @@ export function TimetableScreen() {
                         <h2 className="text-base font-bold text-[var(--on-surface)]">
                           {detailData?.subjectLongName || detailLesson.subject.longName}
                         </h2>
-                        <p className="text-xs text-[var(--on-surface-variant)]">
+                        <p className="text-xs text-[var(--on-surface-variant)] tabular-nums">
                           {formatGermanDate(detailLesson.date, {
                             weekday: 'long',
                             day: '2-digit',
@@ -388,7 +382,7 @@ export function TimetableScreen() {
                     <button
                       onClick={() => setDetailLesson(null)}
                       aria-label="Schließen"
-                      className="p-1.5 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
+                      className="p-1.5 rounded-lg hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
                     >
                       <X className="w-5 h-5" />
                     </button>
@@ -397,9 +391,9 @@ export function TimetableScreen() {
                   {badge && (
                     <div className="mt-3">
                       <span
-                        className="inline-block text-xs font-semibold px-2.5 py-1 rounded-lg"
+                        className="inline-block text-xs font-semibold px-2.5 py-1 rounded-md"
                         style={{
-                          backgroundColor: hexToRgba(badge.color, 0.16),
+                          backgroundColor: hexToRgba(badge.color, 0.14),
                           color: badge.color,
                         }}
                       >
@@ -408,7 +402,7 @@ export function TimetableScreen() {
                     </div>
                   )}
 
-                  <div className="mt-4 space-y-2.5 text-sm">
+                  <div className="mt-4 space-y-2 text-sm">
                     <div className="flex items-center gap-2.5 text-[var(--on-surface)]">
                       <User className="w-4 h-4 text-[var(--on-surface-variant)] shrink-0" />
                       <span>{teachers.length ? teachers.join(', ') : 'Keine Lehrperson'}</span>
@@ -417,7 +411,7 @@ export function TimetableScreen() {
                       <MapPin className="w-4 h-4 text-[var(--on-surface-variant)] shrink-0" />
                       <span>{rooms.length ? `Raum ${rooms.join(', ')}` : 'Kein Raum'}</span>
                     </div>
-                    <div className="flex items-center gap-2.5 text-[var(--on-surface)]">
+                    <div className="flex items-center gap-2.5 text-[var(--on-surface)] tabular-nums">
                       <Clock className="w-4 h-4 text-[var(--on-surface-variant)] shrink-0" />
                       <span>
                         {detailLesson.startTime} – {detailLesson.endTime} Uhr
@@ -436,7 +430,7 @@ export function TimetableScreen() {
                   {detailData && (
                     <div className="mt-4 space-y-2.5">
                       {detailData.substText && (
-                        <div className="rounded-xl p-3 bg-[#44FF88]/15 border border-[#44FF88]/40 text-xs">
+                        <div className="rounded-lg p-3 bg-[#16A34A]/10 border border-[#16A34A]/35 text-xs">
                           <div className="font-bold text-[var(--on-surface)] mb-0.5">
                             Vertretungshinweis
                           </div>
@@ -446,7 +440,7 @@ export function TimetableScreen() {
                         </div>
                       )}
                       {detailData.examName && (
-                        <div className="rounded-xl p-3 bg-[#FFD600]/15 border border-[#FFD600]/50 text-xs">
+                        <div className="rounded-lg p-3 bg-[#D97706]/10 border border-[#D97706]/35 text-xs">
                           <div className="font-bold text-[var(--on-surface)] flex items-center gap-1.5 mb-0.5">
                             <GraduationCap className="w-3.5 h-3.5" />
                             {detailData.examName}
@@ -459,7 +453,7 @@ export function TimetableScreen() {
                         </div>
                       )}
                       {detailData.teachingContent && (
-                        <div className="rounded-xl p-3 bg-[var(--surface-variant)]/45 text-xs">
+                        <div className="rounded-lg p-3 bg-[var(--bg)] border border-[var(--outline-variant)] text-xs">
                           <div className="font-bold text-[var(--on-surface)] flex items-center gap-1.5 mb-0.5">
                             <BookOpen className="w-3.5 h-3.5" />
                             Lehrstoff
@@ -470,7 +464,7 @@ export function TimetableScreen() {
                         </div>
                       )}
                       {detailData.homeworkText && (
-                        <div className="rounded-xl p-3 bg-[var(--primary-container)]/40 text-xs">
+                        <div className="rounded-lg p-3 bg-[var(--primary-container)]/35 border border-[var(--primary)]/25 text-xs">
                           <div className="font-bold text-[var(--on-surface)] flex items-center gap-1.5 mb-0.5">
                             <FileText className="w-3.5 h-3.5" />
                             Hausaufgabe
@@ -481,7 +475,7 @@ export function TimetableScreen() {
                         </div>
                       )}
                       {detailData.lessonText && (
-                        <div className="rounded-xl p-3 bg-[var(--surface-variant)]/35 text-xs">
+                        <div className="rounded-lg p-3 bg-[var(--bg)] border border-[var(--outline-variant)] text-xs">
                           <div className="font-bold text-[var(--on-surface)] mb-0.5">Info</div>
                           <div className="text-[var(--on-surface-variant)]">
                             {detailData.lessonText}
@@ -538,8 +532,8 @@ function WeekGridView({
     };
   }, [lessons]);
 
-  const pxPerMin = 1.2;
-  const totalHeight = Math.max(480, (maxMin - minMin) * pxPerMin + 16);
+  const pxPerMin = 1.25;
+  const totalHeight = Math.max(520, (maxMin - minMin) * pxPerMin + 16);
 
   const hourMarks = useMemo(() => {
     const startH = Math.ceil(minMin / 60);
@@ -550,9 +544,9 @@ function WeekGridView({
   }, [minMin, maxMin]);
 
   return (
-    <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 overflow-hidden shadow-xs">
-      <div className="flex border-b border-[var(--outline-variant)]/50 bg-[var(--surface)]">
-        <div className="w-11 md:w-14 shrink-0" />
+    <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] overflow-hidden">
+      <div className="flex border-b border-[var(--outline-variant)] bg-[var(--bg)]/70">
+        <div className="w-12 md:w-14 shrink-0" />
         <div
           className="flex-1 grid"
           style={{ gridTemplateColumns: `repeat(${dayCount}, minmax(0, 1fr))` }}
@@ -563,7 +557,7 @@ function WeekGridView({
               <button
                 key={d}
                 onClick={() => onSelectDay(d)}
-                className={`py-2.5 text-center border-l border-[var(--outline-variant)]/35 cursor-pointer hover:bg-[var(--surface-variant)]/30 ${
+                className={`py-2.5 text-center border-l border-[var(--outline-variant)] cursor-pointer hover:bg-[var(--surface-variant)]/40 transition ${
                   isToday ? 'bg-[var(--primary)]/10' : ''
                 }`}
               >
@@ -576,10 +570,8 @@ function WeekGridView({
                   <span className="hidden md:inline">{dayLabels[idx]}</span>
                 </div>
                 <div
-                  className={`text-[11px] ${
-                    isToday
-                      ? 'text-[var(--primary)] font-bold'
-                      : 'text-[var(--on-surface-variant)]/80'
+                  className={`text-[11px] tabular-nums ${
+                    isToday ? 'text-[var(--primary)] font-semibold' : 'text-[var(--on-surface-variant)]'
                   }`}
                 >
                   {d.slice(8, 10)}.{d.slice(5, 7)}
@@ -591,11 +583,11 @@ function WeekGridView({
       </div>
 
       <div className="flex relative" style={{ height: `${totalHeight}px` }}>
-        <div className="w-11 md:w-14 shrink-0 relative border-r border-[var(--outline-variant)]/35 select-none">
+        <div className="w-12 md:w-14 shrink-0 relative border-r border-[var(--outline-variant)] select-none">
           {hourMarks.map((m) => (
             <div
               key={m}
-              className="absolute left-0 right-1.5 text-right text-[10px] md:text-[11px] text-[var(--on-surface-variant)]/80 -translate-y-1/2"
+              className="absolute left-0 right-2 text-right font-mono-tabular text-[10px] md:text-[11px] text-[var(--on-surface-variant)] -translate-y-1/2"
               style={{ top: `${(m - minMin) * pxPerMin + 8}px` }}
             >
               {String(Math.floor(m / 60)).padStart(2, '0')}:00
@@ -610,7 +602,7 @@ function WeekGridView({
           {hourMarks.map((m) => (
             <div
               key={`line-${m}`}
-              className="absolute left-0 right-0 border-t border-[var(--outline-variant)]/30 pointer-events-none"
+              className="absolute left-0 right-0 border-t border-[var(--outline-variant)]/60 pointer-events-none"
               style={{ top: `${(m - minMin) * pxPerMin + 8}px` }}
             />
           ))}
@@ -621,7 +613,7 @@ function WeekGridView({
             return (
               <div
                 key={d}
-                className={`relative border-l border-[var(--outline-variant)]/30 ${
+                className={`relative border-l border-[var(--outline-variant)]/70 ${
                   isToday ? 'bg-[var(--primary)]/[0.03]' : ''
                 }`}
               >
@@ -629,7 +621,7 @@ function WeekGridView({
                   const startM = timeToMinutes(lesson.startTime);
                   const endM = timeToMinutes(lesson.endTime);
                   const top = (startM - minMin) * pxPerMin + 8;
-                  const height = Math.max(26, (endM - startM) * pxPerMin - 2);
+                  const height = Math.max(28, (endM - startM) * pxPerMin - 2);
                   const subjCol = getSubjectColor(lesson.subject.shortName, subjectColors);
                   const outerCol = statusOuterColor(lesson);
                   const widthPct = 100 / totalCols;
@@ -640,17 +632,15 @@ function WeekGridView({
                     <button
                       key={lesson.id}
                       onClick={() => onSelectLesson(lesson)}
-                      className="absolute rounded-lg px-1.5 md:px-2 py-1 text-left overflow-hidden flex flex-col justify-between transition hover:brightness-95 cursor-pointer"
+                      className="absolute rounded-md px-1.5 md:px-2 py-1 text-left overflow-hidden flex flex-col justify-between transition hover:brightness-95 cursor-pointer"
                       style={{
                         top: `${top}px`,
                         height: `${height}px`,
                         left: `calc(${leftPct}% + 2px)`,
                         width: `calc(${widthPct}% - 4px)`,
-                        backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
-                        border: outerCol
-                          ? `2px solid ${outerCol}`
-                          : `1.5px solid ${subjCol}`,
-                        opacity: cancelled ? 0.68 : 1,
+                        backgroundColor: hexToRgba(subjCol, darkMode ? 0.24 : 0.13),
+                        border: outerCol ? `1.5px solid ${outerCol}` : `1px solid ${subjCol}`,
+                        opacity: cancelled ? 0.65 : 1,
                       }}
                     >
                       <div className="flex items-center justify-between gap-1">
@@ -662,12 +652,12 @@ function WeekGridView({
                         >
                           {lesson.subject.shortName}
                         </span>
-                        <span className="hidden md:inline text-[10px] text-[var(--on-surface-variant)] shrink-0">
+                        <span className="hidden md:inline font-mono-tabular text-[10px] text-[var(--on-surface-variant)] shrink-0">
                           {lesson.startTime}
                         </span>
                       </div>
                       {height >= 36 && (
-                        <div className="text-[9.5px] md:text-[11px] leading-tight truncate text-[var(--on-surface-variant)]">
+                        <div className="text-[10px] md:text-[11px] leading-tight truncate text-[var(--on-surface-variant)]">
                           {lesson.rooms.join(', ')}
                           {lesson.teachers.length > 0 && (
                             <span className="hidden md:inline"> · {lesson.teachers.join(', ')}</span>
@@ -703,8 +693,8 @@ function DayView({
 }) {
   if (!loading && lessons.length === 0) {
     return (
-      <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 p-10 text-center mt-2">
-        <CalendarIcon className="w-10 h-10 mx-auto text-[var(--primary)]/70 mb-2" />
+      <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] p-10 text-center">
+        <CalendarIcon className="w-9 h-9 mx-auto text-[var(--primary)]/70 mb-2" />
         <p className="text-sm font-semibold text-[var(--on-surface)]">
           {isWeekend(date) ? 'Wochenende' : 'Kein Unterricht'}
         </p>
@@ -718,10 +708,9 @@ function DayView({
   }
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pb-4">
+    <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] overflow-hidden divide-y divide-[var(--outline-variant)]">
       {lessons.map((lesson) => {
         const subjCol = getSubjectColor(lesson.subject.shortName, subjectColors);
-        const outerCol = statusOuterColor(lesson);
         const badge = statusLabel(lesson);
         const cancelled = lesson.code === 'CANCELLED';
 
@@ -729,59 +718,47 @@ function DayView({
           <button
             key={lesson.id}
             onClick={() => onSelectLesson(lesson)}
-            className="w-full text-left bg-[var(--surface)] rounded-2xl p-4 shadow-xs flex items-center gap-3.5 transition hover:shadow-sm cursor-pointer"
-            style={{
-              border: outerCol
-                ? `2px solid ${outerCol}`
-                : '1px solid var(--outline-variant)',
-              opacity: cancelled ? 0.72 : 1,
-            }}
+            className="w-full text-left px-4 py-3 flex items-center justify-between gap-4 hover:bg-[var(--surface-variant)]/35 transition cursor-pointer"
+            style={{ opacity: cancelled ? 0.68 : 1 }}
           >
-            <div className="w-14 shrink-0 text-center">
-              <div className="text-xs font-bold text-[var(--on-surface)]">{lesson.startTime}</div>
-              <div className="text-[11px] text-[var(--on-surface-variant)]">{lesson.endTime}</div>
-            </div>
-
-            <div
-              className="w-1.5 self-stretch rounded-full shrink-0"
-              style={{ backgroundColor: subjCol }}
-            />
-
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span
-                  className={`text-sm font-bold text-[var(--on-surface)] ${
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-24 shrink-0 font-mono-tabular text-xs text-[var(--on-surface-variant)]">
+                {lesson.startTime}–{lesson.endTime}
+              </div>
+              <span
+                className="text-xs font-bold px-2 py-0.5 rounded-md w-14 text-center shrink-0"
+                style={{
+                  backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
+                  color: darkMode ? '#FFFFFF' : subjCol,
+                }}
+              >
+                {lesson.subject.shortName}
+              </span>
+              <div className="min-w-0">
+                <div
+                  className={`text-sm font-semibold text-[var(--on-surface)] truncate ${
                     cancelled ? 'line-through' : ''
                   }`}
                 >
                   {lesson.subject.longName}
-                </span>
-                <span
-                  className="text-[10px] font-bold px-1.5 py-0.5 rounded-md"
-                  style={{
-                    backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
-                    color: darkMode ? '#FFFFFF' : subjCol,
-                  }}
-                >
-                  {lesson.subject.shortName}
-                </span>
-                {badge && (
-                  <span
-                    className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md"
-                    style={{
-                      backgroundColor: hexToRgba(badge.color, 0.16),
-                      color: badge.color,
-                    }}
-                  >
-                    {badge.text}
-                  </span>
+                </div>
+                {lesson.teachers.length > 0 && (
+                  <div className="text-xs text-[var(--on-surface-variant)] truncate">
+                    {lesson.teachers.join(', ')}
+                  </div>
                 )}
               </div>
+            </div>
 
-              <div className="text-xs text-[var(--on-surface-variant)] mt-1 flex flex-wrap gap-x-3">
-                {lesson.teachers.length > 0 && <span>{lesson.teachers.join(', ')}</span>}
-                {lesson.rooms.length > 0 && <span>Raum {lesson.rooms.join(', ')}</span>}
-              </div>
+            <div className="flex items-center gap-3 shrink-0 text-right">
+              {badge && (
+                <span className="text-xs font-semibold" style={{ color: badge.color }}>
+                  {badge.text}
+                </span>
+              )}
+              <span className="text-xs text-[var(--on-surface-variant)] min-w-[4rem]">
+                {lesson.rooms.length ? `Raum ${lesson.rooms.join(', ')}` : '–'}
+              </span>
             </div>
           </button>
         );
@@ -824,7 +801,7 @@ function MonthView({
   }, [lessons]);
 
   return (
-    <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 p-3 md:p-4 shadow-xs">
+    <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] p-3 md:p-4">
       <div className="grid grid-cols-7 text-center text-xs font-bold text-[var(--on-surface-variant)] mb-2">
         {['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => (
           <div key={w} className="py-1">
@@ -844,41 +821,37 @@ function MonthView({
             <button
               key={iso}
               onClick={() => onSelectDay(iso)}
-              className={`min-h-[52px] md:min-h-[82px] rounded-xl p-1.5 flex flex-col items-center md:items-start justify-between transition cursor-pointer ${
+              className={`min-h-[54px] md:min-h-[86px] rounded-lg p-1.5 flex flex-col items-center md:items-start justify-between transition cursor-pointer ${
                 isSelected
-                  ? 'bg-[var(--primary)] text-white'
+                  ? 'bg-[var(--primary)] text-[var(--on-primary)]'
                   : isToday
-                    ? 'ring-2 ring-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
+                    ? 'ring-1 ring-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]'
                     : inMonth
-                      ? 'hover:bg-[var(--surface-variant)]/50 text-[var(--on-surface)] border border-[var(--outline-variant)]/25'
+                      ? 'hover:bg-[var(--surface-variant)]/50 text-[var(--on-surface)] border border-[var(--outline-variant)]/60'
                       : 'text-[var(--on-surface-variant)]/40'
               }`}
             >
-              <span className="text-xs font-bold">{cellDate.getDate()}</span>
+              <span className="text-xs font-bold tabular-nums">{cellDate.getDate()}</span>
 
-              {/* Mobile dots */}
               <div className="flex md:hidden flex-wrap justify-center gap-0.5 max-w-full">
                 {subjects.slice(0, 4).map((s) => (
                   <span
                     key={s}
                     className="w-1.5 h-1.5 rounded-full"
                     style={{
-                      backgroundColor: isSelected
-                        ? '#FFFFFF'
-                        : getSubjectColor(s, subjectColors),
+                      backgroundColor: isSelected ? '#FFFFFF' : getSubjectColor(s, subjectColors),
                     }}
                   />
                 ))}
               </div>
 
-              {/* Desktop pills */}
               <div className="hidden md:flex flex-wrap gap-1 w-full">
                 {subjects.slice(0, 4).map((s) => {
                   const col = getSubjectColor(s, subjectColors);
                   return (
                     <span
                       key={s}
-                      className="text-[9.5px] font-bold px-1.5 py-0.5 rounded"
+                      className="text-[10px] font-bold px-1.5 py-0.5 rounded"
                       style={{
                         backgroundColor: isSelected
                           ? 'rgba(255,255,255,0.22)'
@@ -891,7 +864,7 @@ function MonthView({
                   );
                 })}
                 {subjects.length > 4 && (
-                  <span className="text-[9px] opacity-75">+{subjects.length - 4}</span>
+                  <span className="text-[10px] opacity-75">+{subjects.length - 4}</span>
                 )}
               </div>
             </button>

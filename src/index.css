@@ -1,43 +1,44 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #F8F9FF;
-  --on-bg: #101C2B;
+  --bg: #F5F7FB;
+  --on-bg: #0F172A;
   --surface: #FFFFFF;
-  --on-surface: #101C2B;
-  --surface-variant: #E3E8F0;
-  --on-surface-variant: #3D566B;
-  --primary: #1565C0;
+  --on-surface: #0F172A;
+  --surface-variant: #E8EDF5;
+  --on-surface-variant: #475569;
+  --primary: #1D4ED8;
   --on-primary: #FFFFFF;
-  --primary-container: #DBE4FF;
-  --on-primary-container: #001945;
-  --secondary: #5C6BC0;
-  --tertiary: #00ACC1;
-  --error: #BA1A1A;
-  --error-container: #FFDAD6;
-  --on-error-container: #410002;
-  --outline: #B8CAD9;
-  --outline-variant: #D4E4F4;
+  --primary-container: #DBEAFE;
+  --on-primary-container: #1E3A8A;
+  --secondary: #4F46E5;
+  --tertiary: #0D9488;
+  --error: #DC2626;
+  --error-container: #FEE2E2;
+  --on-error-container: #7F1D1D;
+  --outline: #CBD5E1;
+  --outline-variant: #E2E8F0;
 }
 
 .dark {
-  --bg: #101C2B;
-  --on-bg: #D4E4F4;
-  --surface: #1A1C1E;
-  --on-surface: #D4E4F4;
-  --surface-variant: #2A323D;
-  --on-surface-variant: #B8CAD9;
-  --primary: #AFC6FF;
-  --on-primary: #002E6E;
-  --primary-container: #1A4B9E;
-  --on-primary-container: #DBE4FF;
-  --secondary: #BBC3FF;
-  --tertiary: #5DD5EC;
-  --error: #FFB4AB;
-  --error-container: #690005;
-  --on-error-container: #FFDAD6;
-  --outline: #3D566B;
-  --outline-variant: #2D4356;
+  --bg: #0B1120;
+  --on-bg: #E2E8F0;
+  --surface: #111827;
+  --on-surface: #F1F5F9;
+  --surface-variant: #1E293B;
+  --on-surface-variant: #94A3B8;
+  --primary: #60A5FA;
+  --on-primary: #0B1120;
+  --primary-container: #1E3A8A;
+  --on-primary-container: #DBEAFE;
+  --secondary: #818CF8;
+  --tertiary: #2DD4BF;
+  --error: #F87171;
+  --error-container: #450A0A;
+  --on-error-container: #FECACA;
+  --outline: #334155;
+  --outline-variant: #1E293B;
 }
 
 * {
@@ -52,5 +53,15 @@ body,
   margin: 0;
   background-color: var(--bg);
   color: var(--on-bg);
-  font-family: 'Inter', 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

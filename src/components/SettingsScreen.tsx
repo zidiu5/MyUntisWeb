@@ -18,18 +18,18 @@ import { NotifKey, NotificationSettings } from '../types/untis';
 import { getSubjectColor } from '../utils/colors';
 
 const PRESET_SWATCHES = [
-  '#1565C0',
-  '#5C6BC0',
-  '#00ACC1',
-  '#2E7D32',
-  '#6A1B9A',
-  '#00695C',
-  '#E65100',
-  '#AD1457',
-  '#D32F2F',
-  '#4E342E',
-  '#0277BD',
-  '#37474F',
+  '#1D4ED8',
+  '#4F46E5',
+  '#0D9488',
+  '#16A34A',
+  '#7C3AED',
+  '#0F766E',
+  '#D97706',
+  '#BE185D',
+  '#DC2626',
+  '#78350F',
+  '#0284C7',
+  '#334155',
 ];
 
 const NOTIF_ITEMS: { key: NotifKey; label: string; desc: string }[] = [
@@ -82,7 +82,7 @@ export function SettingsScreen() {
     localPrefs.getNotifSettings(),
   );
   const [pickerSubject, setPickerSubject] = useState<string | null>(null);
-  const [pickerHex, setPickerHex] = useState<string>('#1565C0');
+  const [pickerHex, setPickerHex] = useState<string>('#1D4ED8');
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
 
   const openColorPicker = (shortName: string) => {
@@ -122,227 +122,223 @@ export function SettingsScreen() {
   };
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="bg-[var(--surface)] border-b border-[var(--outline-variant)]/50 px-4 md:px-6 py-3 sticky top-0 z-20">
-        <div className="max-w-6xl mx-auto">
-          <h1 className="text-lg md:text-xl font-bold text-[var(--on-surface)]">Einstellungen</h1>
-        </div>
+    <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 md:py-6 space-y-4">
+      <div>
+        <h1 className="text-lg md:text-xl font-bold text-[var(--on-surface)]">Einstellungen</h1>
+        <p className="text-xs text-[var(--on-surface-variant)]">
+          Darstellung, verknüpfte Konten, Benachrichtigungen und Fachfarben
+        </p>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4 pb-8">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-          <div className="space-y-4">
-            {/* Darstellung / Dark Mode */}
-            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--primary-container)] text-[var(--on-primary-container)] flex items-center justify-center">
-                  {darkMode ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-[var(--on-surface)]">Dark Mode</div>
-                  <div className="text-xs text-[var(--on-surface-variant)]">
-                    {darkMode ? 'Dunkles Erscheinungsbild aktiv' : 'Helles Erscheinungsbild aktiv'}
-                  </div>
-                </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="space-y-4">
+          {/* Dark Mode */}
+          <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] p-4 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[var(--primary-container)] text-[var(--on-primary-container)] flex items-center justify-center">
+                {darkMode ? <Moon className="w-4.5 h-4.5" /> : <Sun className="w-4.5 h-4.5" />}
               </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={darkMode}
-                onClick={toggleDarkMode}
-                className={`w-12 h-7 rounded-full transition p-1 cursor-pointer ${
-                  darkMode ? 'bg-[var(--primary)]' : 'bg-[var(--surface-variant)]'
-                }`}
-              >
-                <div
-                  className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
-                    darkMode ? 'translate-x-5' : 'translate-x-0'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Konten */}
-            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 p-4 space-y-3">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wide text-[var(--on-surface-variant)]">
-                  Aktives Konto
-                </div>
-                <div className="text-sm font-bold text-[var(--on-surface)] mt-1">
-                  {session?.fullName}
-                  {session?.isDemo ? ' (Demo)' : ''}
-                </div>
+                <div className="text-sm font-bold text-[var(--on-surface)]">Erscheinungsbild</div>
                 <div className="text-xs text-[var(--on-surface-variant)]">
-                  {session?.schoolName}
-                  {session?.className ? ` · ${session.className}` : ''}
+                  {darkMode ? 'Dunkles Design aktiv' : 'Helles Design aktiv'}
                 </div>
-              </div>
-
-              <div className="space-y-1.5 pt-1">
-                {accounts.length > 0 && (
-                  <button
-                    onClick={openAccountPicker}
-                    className="w-full py-2.5 px-3 rounded-xl bg-[var(--surface-variant)]/50 hover:bg-[var(--surface-variant)] text-xs font-semibold text-[var(--on-surface)] flex items-center gap-2 cursor-pointer"
-                  >
-                    <Users className="w-4 h-4 text-[var(--primary)]" />
-                    Konto wechseln ({accounts.length})
-                  </button>
-                )}
-                <button
-                  onClick={openAddAccount}
-                  className="w-full py-2.5 px-3 rounded-xl bg-[var(--surface-variant)]/50 hover:bg-[var(--surface-variant)] text-xs font-semibold text-[var(--on-surface)] flex items-center gap-2 cursor-pointer"
-                >
-                  <UserPlus className="w-4 h-4 text-[var(--primary)]" />
-                  Konto hinzufügen
-                </button>
-                <button
-                  onClick={() => setLogoutConfirmOpen(true)}
-                  className="w-full py-2.5 px-3 rounded-xl bg-[var(--error-container)]/70 hover:bg-[var(--error-container)] text-xs font-semibold text-[var(--on-error-container)] flex items-center gap-2 cursor-pointer"
-                >
-                  <LogOut className="w-4 h-4" />
-                  Abmelden
-                </button>
               </div>
             </div>
 
-            {/* Benachrichtigungen */}
-            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 overflow-hidden">
-              <button
-                onClick={() => setNotifOpen((o) => !o)}
-                className="w-full p-4 flex items-center justify-between text-left cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#00ACC1]/15 text-[#00ACC1] flex items-center justify-center">
-                    <Bell className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-[var(--on-surface)]">
-                      Benachrichtigungen
-                    </div>
-                    <div className="text-xs text-[var(--on-surface-variant)]">
-                      Hinweise & Erinnerungen
-                    </div>
-                  </div>
-                </div>
-                {notifOpen ? (
-                  <ChevronUp className="w-4 h-4 text-[var(--on-surface-variant)]" />
-                ) : (
-                  <ChevronDown className="w-4 h-4 text-[var(--on-surface-variant)]" />
-                )}
-              </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={darkMode}
+              aria-label="Dark Mode umschalten"
+              onClick={toggleDarkMode}
+              className={`w-11 h-6 rounded-full transition p-0.5 cursor-pointer ${
+                darkMode ? 'bg-[var(--primary)]' : 'bg-[var(--surface-variant)]'
+              }`}
+            >
+              <div
+                className={`w-5 h-5 rounded-full bg-white shadow-sm transition-transform ${
+                  darkMode ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
 
-              {notifOpen && (
-                <div className="px-4 pb-4 pt-1 border-t border-[var(--outline-variant)]/35 space-y-2.5">
-                  {NOTIF_ITEMS.map((item) => {
-                    const enabled = notifSettings.enabled[item.key];
-                    return (
-                      <div
-                        key={item.key}
-                        onClick={() => toggleNotif(item.key)}
-                        className="flex items-center justify-between gap-2 py-1 cursor-pointer"
-                      >
-                        <div>
-                          <div className="text-xs font-bold text-[var(--on-surface)]">
-                            {item.label}
-                          </div>
-                          <div className="text-[11px] text-[var(--on-surface-variant)]">
-                            {item.desc}
-                          </div>
-                        </div>
-                        <input
-                          type="checkbox"
-                          checked={enabled}
-                          onChange={() => {}}
-                          className="w-4 h-4 accent-[var(--primary)] cursor-pointer"
-                        />
-                      </div>
-                    );
-                  })}
-                  <button
-                    onClick={sendTestNotification}
-                    className="w-full py-2 rounded-xl bg-[var(--primary-container)] text-[var(--on-primary-container)] text-xs font-semibold cursor-pointer"
-                  >
-                    Testbenachrichtigung senden
-                  </button>
-                </div>
+          {/* Konten */}
+          <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] p-4 space-y-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--on-surface-variant)]">
+                Aktives Konto
+              </div>
+              <div className="text-sm font-bold text-[var(--on-surface)] mt-1">
+                {session?.fullName}
+                {session?.isDemo ? ' (Demo)' : ''}
+              </div>
+              <div className="text-xs text-[var(--on-surface-variant)]">
+                {session?.schoolName}
+                {session?.className ? ` · ${session.className}` : ''}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              {accounts.length > 0 && (
+                <button
+                  onClick={openAccountPicker}
+                  className="py-2 px-3 rounded-lg border border-[var(--outline-variant)] bg-[var(--bg)] hover:bg-[var(--surface-variant)]/50 text-xs font-semibold text-[var(--on-surface)] flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5 text-[var(--primary)]" />
+                  Wechseln ({accounts.length})
+                </button>
               )}
+              <button
+                onClick={openAddAccount}
+                className="py-2 px-3 rounded-lg border border-[var(--outline-variant)] bg-[var(--bg)] hover:bg-[var(--surface-variant)]/50 text-xs font-semibold text-[var(--on-surface)] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5 text-[var(--primary)]" />
+                Hinzufügen
+              </button>
+              <button
+                onClick={() => setLogoutConfirmOpen(true)}
+                className="py-2 px-3 rounded-lg border border-[var(--error)]/30 bg-[var(--error-container)]/70 hover:bg-[var(--error-container)] text-xs font-semibold text-[var(--on-error-container)] flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                Abmelden
+              </button>
             </div>
           </div>
 
-          {/* Fachfarben Column */}
-          <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 overflow-hidden">
+          {/* Benachrichtigungen */}
+          <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] overflow-hidden">
             <button
-              onClick={() => setColorsOpen((o) => !o)}
-              className="w-full p-4 flex items-center justify-between text-left cursor-pointer"
+              onClick={() => setNotifOpen((o) => !o)}
+              className="w-full p-4 flex items-center justify-between text-left cursor-pointer hover:bg-[var(--surface-variant)]/30"
             >
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#5C6BC0]/15 text-[#5C6BC0] flex items-center justify-center">
-                  <Palette className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-lg bg-[#0D9488]/15 text-[#0D9488] flex items-center justify-center">
+                  <Bell className="w-4.5 h-4.5" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold text-[var(--on-surface)]">Fachfarben</div>
+                  <div className="text-sm font-bold text-[var(--on-surface)]">
+                    Benachrichtigungen
+                  </div>
                   <div className="text-xs text-[var(--on-surface-variant)]">
-                    {knownSubjects.length} Fächer bekannt
+                    Hinweise & Erinnerungen
                   </div>
                 </div>
               </div>
-              {colorsOpen ? (
+              {notifOpen ? (
                 <ChevronUp className="w-4 h-4 text-[var(--on-surface-variant)]" />
               ) : (
                 <ChevronDown className="w-4 h-4 text-[var(--on-surface-variant)]" />
               )}
             </button>
 
-            {colorsOpen && (
-              <div className="px-4 pb-4 pt-1 border-t border-[var(--outline-variant)]/35 space-y-2">
-                {knownSubjects.length === 0 ? (
-                  <p className="text-xs text-[var(--on-surface-variant)] py-2">
-                    Öffne zuerst den Stundenplan oder Noten, um Fächer zu erfassen.
-                  </p>
-                ) : (
-                  knownSubjects.map((subj) => {
-                    const col = getSubjectColor(subj, subjectColors);
-                    const isCustom = Boolean(subjectColors[subj]);
-                    return (
-                      <div
-                        key={subj}
-                        className="flex items-center justify-between py-1.5 border-b border-[var(--outline-variant)]/25 last:border-b-0"
-                      >
-                        <button
-                          onClick={() => openColorPicker(subj)}
-                          className="flex items-center gap-3 flex-1 text-left cursor-pointer"
-                        >
-                          <span
-                            className="w-6 h-6 rounded-lg shrink-0 border border-black/10"
-                            style={{ backgroundColor: col }}
-                          />
-                          <span className="text-sm font-semibold text-[var(--on-surface)]">
-                            {subj}
-                          </span>
-                          {isCustom && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--primary-container)] text-[var(--on-primary-container)] font-semibold">
-                              Eigen
-                            </span>
-                          )}
-                        </button>
-
-                        {isCustom && (
-                          <button
-                            onClick={() => resetSubjectColor(subj)}
-                            aria-label="Farbe zurücksetzen"
-                            className="p-1.5 rounded-lg hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+            {notifOpen && (
+              <div className="px-4 pb-4 pt-2 border-t border-[var(--outline-variant)] space-y-2.5">
+                {NOTIF_ITEMS.map((item) => {
+                  const enabled = notifSettings.enabled[item.key];
+                  return (
+                    <label
+                      key={item.key}
+                      className="flex items-center justify-between gap-2 py-1 cursor-pointer"
+                    >
+                      <div>
+                        <div className="text-xs font-bold text-[var(--on-surface)]">
+                          {item.label}
+                        </div>
+                        <div className="text-[11px] text-[var(--on-surface-variant)]">
+                          {item.desc}
+                        </div>
                       </div>
-                    );
-                  })
-                )}
+                      <input
+                        type="checkbox"
+                        checked={enabled}
+                        onChange={() => toggleNotif(item.key)}
+                        className="w-4 h-4 accent-[var(--primary)] cursor-pointer"
+                      />
+                    </label>
+                  );
+                })}
+                <button
+                  onClick={sendTestNotification}
+                  className="w-full py-2 rounded-lg bg-[var(--primary-container)] text-[var(--on-primary-container)] text-xs font-semibold cursor-pointer"
+                >
+                  Testbenachrichtigung senden
+                </button>
               </div>
             )}
           </div>
+        </div>
+
+        {/* Fachfarben */}
+        <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] overflow-hidden">
+          <button
+            onClick={() => setColorsOpen((o) => !o)}
+            className="w-full p-4 flex items-center justify-between text-left cursor-pointer hover:bg-[var(--surface-variant)]/30"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-lg bg-[#4F46E5]/15 text-[#4F46E5] flex items-center justify-center">
+                <Palette className="w-4.5 h-4.5" />
+              </div>
+              <div>
+                <div className="text-sm font-bold text-[var(--on-surface)]">Fachfarben</div>
+                <div className="text-xs text-[var(--on-surface-variant)] tabular-nums">
+                  {knownSubjects.length} Fächer bekannt
+                </div>
+              </div>
+            </div>
+            {colorsOpen ? (
+              <ChevronUp className="w-4 h-4 text-[var(--on-surface-variant)]" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-[var(--on-surface-variant)]" />
+            )}
+          </button>
+
+          {colorsOpen && (
+            <div className="px-4 pb-4 pt-2 border-t border-[var(--outline-variant)] divide-y divide-[var(--outline-variant)]">
+              {knownSubjects.length === 0 ? (
+                <p className="text-xs text-[var(--on-surface-variant)] py-3">
+                  Öffne zuerst den Stundenplan oder Noten, um Fächer zu erfassen.
+                </p>
+              ) : (
+                knownSubjects.map((subj) => {
+                  const col = getSubjectColor(subj, subjectColors);
+                  const isCustom = Boolean(subjectColors[subj]);
+                  return (
+                    <div key={subj} className="flex items-center justify-between py-2">
+                      <button
+                        onClick={() => openColorPicker(subj)}
+                        className="flex items-center gap-3 flex-1 text-left cursor-pointer"
+                      >
+                        <span
+                          className="w-5 h-5 rounded-md shrink-0 border border-black/10"
+                          style={{ backgroundColor: col }}
+                        />
+                        <span className="text-sm font-semibold text-[var(--on-surface)]">
+                          {subj}
+                        </span>
+                        {isCustom && (
+                          <span className="text-[11px] font-semibold text-[var(--primary)]">
+                            · Benutzerdefiniert
+                          </span>
+                        )}
+                      </button>
+
+                      {isCustom && (
+                        <button
+                          onClick={() => resetSubjectColor(subj)}
+                          aria-label="Farbe zurücksetzen"
+                          className="p-1.5 rounded-md hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -352,7 +348,7 @@ export function SettingsScreen() {
           onClick={() => setPickerSubject(null)}
         >
           <div
-            className="bg-[var(--surface)] w-full max-w-xs rounded-3xl p-5 shadow-2xl border border-[var(--outline-variant)]/50 space-y-4"
+            className="bg-[var(--surface)] w-full max-w-xs rounded-2xl p-5 shadow-2xl border border-[var(--outline-variant)] space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -361,7 +357,7 @@ export function SettingsScreen() {
               </h2>
               <button
                 onClick={() => setPickerSubject(null)}
-                className="p-1 rounded-xl hover:bg-[var(--surface-variant)]/60 cursor-pointer"
+                className="p-1 rounded-lg hover:bg-[var(--surface-variant)]/60 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -372,13 +368,13 @@ export function SettingsScreen() {
                 type="color"
                 value={pickerHex}
                 onChange={(e) => setPickerHex(e.target.value)}
-                className="w-14 h-12 rounded-xl border border-[var(--outline)] cursor-pointer bg-transparent"
+                className="w-12 h-10 rounded-lg border border-[var(--outline-variant)] cursor-pointer bg-transparent"
               />
               <input
                 type="text"
                 value={pickerHex.toUpperCase()}
                 onChange={(e) => setPickerHex(e.target.value)}
-                className="flex-1 bg-[var(--surface-variant)]/40 border border-[var(--outline)]/50 rounded-xl px-3 py-2 text-sm font-mono text-[var(--on-surface)]"
+                className="flex-1 bg-[var(--bg)] border border-[var(--outline-variant)] rounded-lg px-3 py-2 text-sm font-mono-tabular text-[var(--on-surface)]"
               />
             </div>
 
@@ -388,7 +384,7 @@ export function SettingsScreen() {
                   key={hex}
                   type="button"
                   onClick={() => setPickerHex(hex)}
-                  className={`w-9 h-9 rounded-xl border-2 cursor-pointer ${
+                  className={`w-9 h-9 rounded-lg border-2 cursor-pointer ${
                     pickerHex.toLowerCase() === hex.toLowerCase()
                       ? 'border-[var(--on-surface)] scale-105'
                       : 'border-transparent'
@@ -404,7 +400,7 @@ export function SettingsScreen() {
                   resetSubjectColor(pickerSubject);
                   setPickerSubject(null);
                 }}
-                className="flex-1 py-2 rounded-xl bg-[var(--surface-variant)] text-xs font-semibold text-[var(--on-surface)] cursor-pointer"
+                className="flex-1 py-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--bg)] text-xs font-semibold text-[var(--on-surface)] cursor-pointer"
               >
                 Standard
               </button>
@@ -415,7 +411,7 @@ export function SettingsScreen() {
                   }
                   setPickerSubject(null);
                 }}
-                className="flex-1 py-2 rounded-xl bg-[var(--primary)] text-white text-xs font-semibold cursor-pointer"
+                className="flex-1 py-2 rounded-lg bg-[var(--primary)] text-[var(--on-primary)] text-xs font-semibold cursor-pointer"
               >
                 Übernehmen
               </button>
@@ -430,7 +426,7 @@ export function SettingsScreen() {
           onClick={() => setLogoutConfirmOpen(false)}
         >
           <div
-            className="bg-[var(--surface)] w-full max-w-xs rounded-3xl p-5 shadow-2xl border border-[var(--outline-variant)]/50 space-y-4"
+            className="bg-[var(--surface)] w-full max-w-xs rounded-2xl p-5 shadow-2xl border border-[var(--outline-variant)] space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 className="text-base font-bold text-[var(--on-surface)]">Abmelden?</h2>
@@ -440,7 +436,7 @@ export function SettingsScreen() {
             <div className="flex gap-2">
               <button
                 onClick={() => setLogoutConfirmOpen(false)}
-                className="flex-1 py-2 rounded-xl bg-[var(--surface-variant)] text-xs font-semibold text-[var(--on-surface)] cursor-pointer"
+                className="flex-1 py-2 rounded-lg border border-[var(--outline-variant)] bg-[var(--bg)] text-xs font-semibold text-[var(--on-surface)] cursor-pointer"
               >
                 Abbrechen
               </button>
@@ -449,7 +445,7 @@ export function SettingsScreen() {
                   setLogoutConfirmOpen(false);
                   logout();
                 }}
-                className="flex-1 py-2 rounded-xl bg-[var(--error)] text-white text-xs font-semibold cursor-pointer"
+                className="flex-1 py-2 rounded-lg bg-[var(--error)] text-white text-xs font-semibold cursor-pointer"
               >
                 Abmelden
               </button>
