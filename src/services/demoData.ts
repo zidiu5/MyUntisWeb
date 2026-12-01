@@ -14,6 +14,8 @@ import {
   UserSession,
 } from '../types/untis';
 import { addDays, mondayOf, todayIso } from '../utils/dates';
+import boardApiDiagram from '../assets/board-api-diagram.svg';
+import boardVlanDiagram from '../assets/board-vlan-diagram.svg';
 
 export const DEMO_ACCOUNT: SavedAccount = {
   id: 'demo|max.mustermann',
@@ -529,7 +531,7 @@ export function getDemoBoardPosts(): { posts: BoardPost[]; stats: BoardStats } {
   const t = todayIso();
   return {
     stats: {
-      usedBytes: 3_420_000,
+      usedBytes: 4_457_000,
       quotaBytes: 25_000_000,
       activeMembers: 21,
     },
@@ -547,6 +549,13 @@ export function getDemoBoardPosts(): { posts: BoardPost[]; stats: BoardStats } {
         updatedAt: new Date(Date.now() - 86400_000).toISOString(),
         author: { nickname: 'Max', mine: true },
         attachments: [
+          {
+            id: 'att-1-img',
+            name: 'API_Architektur_Skizze.svg',
+            mime: 'image/svg+xml',
+            size: 425_000,
+            previewUrl: boardApiDiagram,
+          },
           { id: 'att-1', name: 'API_Checkliste.pdf', mime: 'application/pdf', size: 248_500 },
         ],
       },
@@ -563,6 +572,13 @@ export function getDemoBoardPosts(): { posts: BoardPost[]; stats: BoardStats } {
         updatedAt: new Date(Date.now() - 86400_000 * 2).toISOString(),
         author: { nickname: 'Lena', mine: false },
         attachments: [
+          {
+            id: 'att-2-img',
+            name: 'Tafelbild_VLAN_Subnetz.svg',
+            mime: 'image/svg+xml',
+            size: 612_000,
+            previewUrl: boardVlanDiagram,
+          },
           { id: 'att-2', name: 'SYS_Zusammenfassung_4A.pdf', mime: 'application/pdf', size: 1_450_000 },
         ],
         deleteVotes: { count: 0, needed: 5, mine: false },

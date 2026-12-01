@@ -1,5 +1,7 @@
 import {
   Absence,
+  BoardAttachment,
+  BoardContext,
   BoardPost,
   BoardStats,
   ClassRegEntry,
@@ -148,6 +150,23 @@ function parseNumericGrade(raw: string): number {
   }
   const n = Number(s);
   return !Number.isNaN(n) && n > 0 ? n : 0;
+}
+
+function stableUniqueId(rawId: unknown, seed: string, seen: Set<number>): number {
+  let id = Number(rawId);
+  if (!Number.isFinite(id) || id <= 0 || seen.has(id)) {
+    let hash = 2166136261;
+    for (let i = 0; i < seed.length; i++) {
+      hash ^= seed.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    id = (hash >>> 0) || 1;
+    while (seen.has(id)) {
+      id = id + 1;
+    }
+  }
+  seen.add(id);
+  return id;
 }
 
 async function rpcCallWithMeta(
@@ -360,9 +379,12 @@ export async function fetchLessons(
   }
 
   const lessons: Lesson[] = [];
+  const seenLessonIds = new Set<number>();
   for (const day of res.data.days) {
     const date = day.date;
+    let entryIdx = 0;
     for (const entry of day.gridEntries || []) {
+      const idx = entryIdx++;
       const startTime = String(entry.duration?.start || '').split('T')[1]?.slice(0, 5);
       const endTime = String(entry.duration?.end || '').split('T')[1]?.slice(0, 5);
       if (!startTime || !endTime || endTime <= startTime) continue;
@@ -394,12 +416,18 @@ export async function fetchLessons(
         if (evt && evt.length < 40) longName = evt;
       }
 
+      const id = stableUniqueId(
+        entry.ids?.[0],
+        `${date}|${startTime}|${endTime}|${shortName}|${idx}`,
+        seenLessonIds,
+      );
+
       lessons.push({
-        id: entry.ids?.[0] || Math.floor(Math.random() * 1_000_000),
+        id,
         date,
         startTime,
         endTime,
-        subject: { id: entry.ids?.[0] || 0, shortName, longName },
+        subject: { id: Number(entry.ids?.[0]) || 0, shortName, longName },
         teachers,
         rooms,
         lessonType: typeUpper === 'EXAM' ? 'EXAM' : 'REGULAR',
@@ -482,24 +510,33 @@ export async function fetchHomework(session: UserSession): Promise<Homework[]> {
   const lessonMap = new Map<number, any>();
   for (const l of data.lessons || []) lessonMap.set(l.id, l);
 
+  const seenHwIds = new Set<number>();
   return data.homeworks
-    .map((hw: any) => {
+    .map((hw: any, idx: number) => {
       const lesson = lessonMap.get(hw.lessonId);
       const rawSubj: string = lesson?.subject || '-';
       const pStart = rawSubj.lastIndexOf('(');
       const pEnd = rawSubj.lastIndexOf(')');
       const shortName = pStart > 0 && pEnd > pStart ? rawSubj.slice(0, pStart).trim() : rawSubj.trim();
       const longName = pStart > 0 && pEnd > pStart ? rawSubj.slice(pStart + 1, pEnd).trim() : rawSubj.trim();
+      const text = (hw.text || hw.remark || 'Keine Details').trim();
+      const dueDate = untisIntToIsoDate(hw.dueDate);
+      const assignedDate = untisIntToIsoDate(hw.date);
+      const id = stableUniqueId(
+        hw.id,
+        `${hw.lessonId || 0}|${dueDate}|${assignedDate}|${shortName}|${text}|${idx}`,
+        seenHwIds,
+      );
 
       return {
-        id: hw.id,
+        id,
         subjectName: longName || shortName || '-',
         subjectShortName: shortName || '-',
-        text: (hw.text || hw.remark || 'Keine Details').trim(),
-        dueDate: untisIntToIsoDate(hw.dueDate),
-        assignedDate: untisIntToIsoDate(hw.date),
+        text,
+        dueDate,
+        assignedDate,
         teacherName: '',
-        isCompleted: completed.has(hw.id) || Boolean(hw.completed),
+        isCompleted: completed.has(id) || Boolean(hw.completed),
       } satisfies Homework;
     })
     .sort((a: Homework, b: Homework) => a.dueDate.localeCompare(b.dueDate));
@@ -593,24 +630,27 @@ export async function fetchGradesAndYears(
 
       const lessonPayload = lRes.data?.data || lRes.data;
       const grades: any[] = lessonPayload?.grades || lessonPayload?.gradeList || [];
+      const seenGradeIds = new Set<number>();
       const entries = grades
         .filter((g: any) => {
           const m = g?.mark;
           if (!m) return Number(g?.markDisplayValue) > 0;
           return Number(m.markDisplayValue) > 0 || Boolean(String(m.name || '').trim());
         })
-        .map((g: any) => {
+        .map((g: any, idx: number) => {
           const m = g.mark || {};
           const markName = String(m.name || m.markDisplayValue || g.markDisplayValue || '').trim();
           const rawVal = Number(m.markDisplayValue ?? g.markDisplayValue ?? 0);
           const markValue = rawVal > 0 ? rawVal : parseNumericGrade(markName);
+          const date = g.date ? untisIntToIsoDate(Number(g.date)) : todayIso();
+          const description = String(g.text || '').trim();
           return {
-            id: Number(g.id || Math.random() * 1_000_000),
+            id: stableUniqueId(g.id, `${lessonId}|${date}|${markName}|${description}|${idx}`, seenGradeIds),
             markName: markName || String(markValue),
             markValue,
-            description: String(g.text || '').trim(),
+            description,
             examType: String(g.examType?.name || g.examType || '').trim(),
-            date: g.date ? untisIntToIsoDate(Number(g.date)) : todayIso(),
+            date,
           };
         })
         .filter((e: any) => e.markValue > 0)
@@ -664,17 +704,23 @@ export async function fetchAbsences(session: UserSession): Promise<Absence[]> {
     res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   }
   const list = res.data?.data?.absences || [];
+  const seenAbsIds = new Set<number>();
   return list
-    .map((item: any) => ({
-      id: item.id,
-      date: untisIntToIsoDate(item.startDate),
-      startTime: untisIntToTime(item.startTime),
-      endTime: untisIntToTime(item.endTime),
-      subjectName: '',
-      reason: (item.reason || '').trim(),
-      detail: (item.text || '').trim(),
-      isExcused: Boolean(item.isExcused),
-    }))
+    .map((item: any, idx: number) => {
+      const date = untisIntToIsoDate(item.startDate);
+      const startTime = untisIntToTime(item.startTime);
+      const endTime = untisIntToTime(item.endTime);
+      return {
+        id: stableUniqueId(item.id, `${date}|${startTime}|${endTime}|${idx}`, seenAbsIds),
+        date,
+        startTime,
+        endTime,
+        subjectName: '',
+        reason: (item.reason || '').trim(),
+        detail: (item.text || '').trim(),
+        isExcused: Boolean(item.isExcused),
+      };
+    })
     .sort((a: Absence, b: Absence) => b.date.localeCompare(a.date));
 }
 
@@ -698,15 +744,18 @@ export async function fetchExams(session: UserSession): Promise<Exam[]> {
   }
   const items = res.data?.data?.exams || [];
   const today = todayIso();
+  const seenExamIds = new Set<number>();
 
   return items
-    .map((item: any) => {
+    .map((item: any, idx: number) => {
       const date = untisIntToIsoDate(item.examDate);
+      const name = (item.name || '').trim();
+      const startTime = untisIntToTime(item.startTime);
       return {
-        id: item.id,
-        name: (item.name || '').trim(),
+        id: stableUniqueId(item.id, `${date}|${startTime}|${name}|${idx}`, seenExamIds),
+        name,
         date,
-        startTime: untisIntToTime(item.startTime),
+        startTime,
         endTime: untisIntToTime(item.endTime),
         subject: (item.subject || '').trim(),
         teachers: item.teachers || [],
@@ -738,18 +787,24 @@ export async function fetchClassReg(session: UserSession): Promise<ClassRegEntry
     res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   }
   const rows = res.data?.data?.rows || [];
+  const seenRegIds = new Set<number>();
   return rows
-    .map((row: any) => ({
-      id: row.id,
-      date: untisIntToIsoDate(row.createDate),
-      time: untisIntToTime(row.createTime),
-      subjectName: row.subjectName || '-',
-      teacherName: String(row.creatorName || '').split(',')[0].trim(),
-      text: (row.text || '').trim(),
-      category: (row.categoryName || '').trim(),
-      reason: (row.eventReasonName || '').trim(),
-      isPersonal: row.elemType === 'STUDENT',
-    }))
+    .map((row: any, idx: number) => {
+      const date = untisIntToIsoDate(row.createDate);
+      const time = untisIntToTime(row.createTime);
+      const text = (row.text || '').trim();
+      return {
+        id: stableUniqueId(row.id, `${date}|${time}|${text}|${idx}`, seenRegIds),
+        date,
+        time,
+        subjectName: row.subjectName || '-',
+        teacherName: String(row.creatorName || '').split(',')[0].trim(),
+        text,
+        category: (row.categoryName || '').trim(),
+        reason: (row.eventReasonName || '').trim(),
+        isPersonal: row.elemType === 'STUDENT',
+      };
+    })
     .sort((a: ClassRegEntry, b: ClassRegEntry) => b.date.localeCompare(a.date));
 }
 
@@ -814,11 +869,64 @@ export async function fetchMensa(session: UserSession): Promise<MensaData> {
 }
 
 // ── Schwarzes Brett ──────────────────────────────────────────
+export function isImageAttachment(att: BoardAttachment): boolean {
+  const mime = (att.mime || '').toLowerCase();
+  if (mime.startsWith('image/')) return true;
+  return /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(att.name || '');
+}
+
+function normalizeBoardApiPath(raw?: string): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const cleaned = raw.trim().replace(/^https?:\/\/board\.zidiu1\.com/i, '');
+  if (cleaned.startsWith('/api/v1/')) return cleaned;
+  return null;
+}
+
+export async function fetchBoardAttachmentBlob(
+  context: BoardContext,
+  postId: string,
+  att: BoardAttachment,
+): Promise<Blob | null> {
+  const candidates = Array.from(
+    new Set(
+      [
+        normalizeBoardApiPath(att.url),
+        normalizeBoardApiPath(att.downloadUrl),
+        `/api/v1/schools/${context.schoolId}/classes/${context.classId}/attachments/${att.id}`,
+        `/api/v1/schools/${context.schoolId}/classes/${context.classId}/posts/${postId}/attachments/${att.id}`,
+        `/api/v1/files/${att.id}`,
+      ].filter((x): x is string => Boolean(x)),
+    ),
+  );
+
+  for (const boardPath of candidates) {
+    try {
+      const res = await fetch('/api/board/proxy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method: 'GET',
+          path: boardPath,
+          authorization: `Bearer ${context.token}`,
+        }),
+      });
+      if (!res.ok) continue;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('application/json')) continue;
+      const blob = await res.blob();
+      if (blob.size > 0) return blob;
+    } catch {
+      // try next endpoint variant
+    }
+  }
+  return null;
+}
+
 export async function fetchBoard(
   session: UserSession,
-): Promise<{ posts: BoardPost[]; stats: BoardStats | null }> {
+): Promise<{ posts: BoardPost[]; stats: BoardStats | null; context: BoardContext | null }> {
   if (session.isDemo) {
-    return getDemoBoardPosts();
+    return { ...getDemoBoardPosts(), context: null };
   }
   const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
   if (!bearer) throw new Error('Untis-Token für Schwarzes Brett fehlt.');
@@ -840,6 +948,12 @@ export async function fetchBoard(
     throw new Error('Schwarzes Brett für dieses Konto nicht verfügbar.');
   }
 
+  const context: BoardContext = {
+    token: authData.token,
+    schoolId: board.schoolId,
+    classId: board.classId,
+  };
+
   const postsRes = await fetch('/api/board/proxy', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -853,5 +967,6 @@ export async function fetchBoard(
   return {
     posts: (postsData?.posts || []).filter((p: BoardPost) => !p.deleted),
     stats: postsData?.board || null,
+    context,
   };
 }

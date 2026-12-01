@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 440" fill="none">
+  <rect width="800" height="440" rx="16" fill="#0F172A"/>
+  <rect x="24" y="24" width="752" height="392" rx="12" fill="#1E293B" stroke="#334155" stroke-width="2"/>
+  <text x="48" y="64" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="22" font-weight="700">Tafelbild: VLAN Tagging &amp; Subnetting (4A-IN)</text>
+  <text x="48" y="90" fill="#94A3B8" font-family="monospace" font-size="14">Router-on-a-Stick · 802.1Q Trunk · Labor 2</text>
+
+  <rect x="56" y="132" width="170" height="84" rx="10" fill="#1E3A8A" stroke="#60A5FA" stroke-width="2"/>
+  <text x="141" y="168" text-anchor="middle" fill="#EFF6FF" font-family="system-ui, sans-serif" font-size="16" font-weight="700">VLAN 10 · Schüler</text>
+  <text x="141" y="192" text-anchor="middle" fill="#BFDBFE" font-family="monospace" font-size="13">192.168.10.0/24</text>
+
+  <rect x="56" y="252" width="170" height="84" rx="10" fill="#134E4A" stroke="#2DD4BF" stroke-width="2"/>
+  <text x="141" y="288" text-anchor="middle" fill="#F0FDFA" font-family="system-ui, sans-serif" font-size="16" font-weight="700">VLAN 20 · Labor</text>
+  <text x="141" y="312" text-anchor="middle" fill="#99F6E4" font-family="monospace" font-size="13">192.168.20.0/24</text>
+
+  <line x1="226" y1="174" x2="340" y2="234" stroke="#60A5FA" stroke-width="3"/>
+  <line x1="226" y1="294" x2="340" y2="234" stroke="#2DD4BF" stroke-width="3"/>
+
+  <rect x="340" y="186" width="150" height="96" rx="12" fill="#0F172A" stroke="#94A3B8" stroke-width="2"/>
+  <text x="415" y="228" text-anchor="middle" fill="#F8FAFC" font-family="system-ui, sans-serif" font-size="16" font-weight="700">L2/L3 Switch</text>
+  <text x="415" y="252" text-anchor="middle" fill="#94A3B8" font-family="monospace" font-size="12">Gi0/1 Trunk (10,20)</text>
+
+  <line x1="490" y1="234" x2="578" y2="234" stroke="#F59E0B" stroke-width="3"/>
+  <text x="534" y="220" text-anchor="middle" fill="#FCD34D" font-family="monospace" font-size="12">802.1Q</text>
+
+  <rect x="578" y="176" width="166" height="116" rx="12" fill="#312E81" stroke="#818CF8" stroke-width="2"/>
+  <text x="661" y="216" text-anchor="middle" fill="#EEF2FF" font-family="system-ui, sans-serif" font-size="16" font-weight="700">Core Router</text>
+  <text x="661" y="242" text-anchor="middle" fill="#C7D2FE" font-family="monospace" font-size="12">Gi0/0.10 : .10.1</text>
+  <text x="661" y="264" text-anchor="middle" fill="#C7D2FE" font-family="monospace" font-size="12">Gi0/0.20 : .20.1</text>
+
+  <text x="48" y="388" fill="#CBD5E1" font-family="system-ui, sans-serif" font-size="13">Merke: Trunk-Ports übertragen alle erlaubten VLANs mit 4-Byte-Tag; Access-Ports genau ein untagged VLAN.</text>
+</svg>

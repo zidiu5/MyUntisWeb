@@ -22,7 +22,7 @@ import { DashboardScreen } from './components/DashboardScreen';
 import { ExamsScreen } from './components/ExamsScreen';
 import { GradesScreen } from './components/GradesScreen';
 import { HomeworkScreen } from './components/HomeworkScreen';
-import { LoginScreen } from './components/LoginScreen';
+import { LandingScreen } from './components/LandingScreen';
 import { MensaScreen } from './components/MensaScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { TimetableScreen } from './components/TimetableScreen';
@@ -67,7 +67,7 @@ function MainShell() {
   if (!session) {
     return (
       <div className="min-h-screen w-full bg-[var(--bg)]">
-        <LoginScreen />
+        <LandingScreen />
         {toast && (
           <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg bg-[var(--on-surface)] text-[var(--surface)] text-xs font-semibold shadow-lg">
             {toast}

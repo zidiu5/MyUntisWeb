@@ -156,8 +156,8 @@ export function ClassRegScreen() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--outline-variant)]">
-              {filtered.map((entry) => (
-                <tr key={entry.id} className="hover:bg-[var(--surface-variant)]/30 transition">
+              {filtered.map((entry, idx) => (
+                <tr key={`${entry.id}-${entry.date}-${idx}`} className="hover:bg-[var(--surface-variant)]/30 transition">
                   <td className="py-3 px-4 align-top text-xs text-[var(--on-surface)] tabular-nums whitespace-nowrap">
                     <div className="font-semibold">
                       {formatGermanDate(entry.date, {
@@ -216,9 +216,9 @@ export function ClassRegScreen() {
 
       {/* Mobile Cards */}
       <div className="md:hidden space-y-2.5">
-        {filtered.map((entry) => (
+        {filtered.map((entry, idx) => (
           <div
-            key={entry.id}
+            key={`${entry.id}-${entry.date}-${idx}`}
             className="bg-[var(--surface)] rounded-xl p-3.5 border border-[var(--outline-variant)] space-y-1.5"
           >
             <div className="flex items-center justify-between gap-2 text-xs">

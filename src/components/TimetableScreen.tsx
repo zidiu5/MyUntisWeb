@@ -617,7 +617,7 @@ function WeekGridView({
                   isToday ? 'bg-[var(--primary)]/[0.03]' : ''
                 }`}
               >
-                {dayLessons.map(({ lesson, col, totalCols }) => {
+                {dayLessons.map(({ lesson, col, totalCols }, idx) => {
                   const startM = timeToMinutes(lesson.startTime);
                   const endM = timeToMinutes(lesson.endTime);
                   const top = (startM - minMin) * pxPerMin + 8;
@@ -630,7 +630,7 @@ function WeekGridView({
 
                   return (
                     <button
-                      key={lesson.id}
+                      key={`${lesson.id}-${lesson.date}-${lesson.startTime}-${idx}`}
                       onClick={() => onSelectLesson(lesson)}
                       className="absolute rounded-md px-1.5 md:px-2 py-1 text-left overflow-hidden flex flex-col justify-between transition hover:brightness-95 cursor-pointer"
                       style={{
@@ -709,14 +709,14 @@ function DayView({
 
   return (
     <div className="bg-[var(--surface)] rounded-xl border border-[var(--outline-variant)] overflow-hidden divide-y divide-[var(--outline-variant)]">
-      {lessons.map((lesson) => {
+      {lessons.map((lesson, idx) => {
         const subjCol = getSubjectColor(lesson.subject.shortName, subjectColors);
         const badge = statusLabel(lesson);
         const cancelled = lesson.code === 'CANCELLED';
 
         return (
           <button
-            key={lesson.id}
+            key={`${lesson.id}-${lesson.date}-${lesson.startTime}-${idx}`}
             onClick={() => onSelectLesson(lesson)}
             className="w-full text-left px-4 py-3 flex items-center justify-between gap-4 hover:bg-[var(--surface-variant)]/35 transition cursor-pointer"
             style={{ opacity: cancelled ? 0.68 : 1 }}

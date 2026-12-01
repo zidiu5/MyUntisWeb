@@ -206,12 +206,12 @@ export function HomeworkScreen() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--outline-variant)]">
-              {filtered.map((hw) => {
+              {filtered.map((hw, idx) => {
                 const subjCol = getSubjectColor(hw.subjectShortName, subjectColors);
                 const status = dueStatusText(hw);
                 return (
                   <tr
-                    key={hw.id}
+                    key={`${hw.id}-${hw.dueDate}-${idx}`}
                     onClick={() => toggleDone(hw.id)}
                     className={`hover:bg-[var(--surface-variant)]/35 transition cursor-pointer ${
                       hw.isCompleted ? 'opacity-55' : ''
@@ -308,12 +308,12 @@ export function HomeworkScreen() {
             </div>
 
             <div className="space-y-2">
-              {hwList.map((hw) => {
+              {hwList.map((hw, idx) => {
                 const subjCol = getSubjectColor(hw.subjectShortName, subjectColors);
                 const status = dueStatusText(hw);
                 return (
                   <div
-                    key={hw.id}
+                    key={`${hw.id}-${hw.dueDate}-${idx}`}
                     onClick={() => toggleDone(hw.id)}
                     className={`bg-[var(--surface)] rounded-xl p-3.5 border transition cursor-pointer flex items-start gap-3 ${
                       status.tone === 'overdue'

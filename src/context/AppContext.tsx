@@ -33,6 +33,8 @@ interface AppContextValue {
   removeAccount: (accountId: string) => void;
   openAddAccount: () => void;
   openAccountPicker: () => void;
+  authDialogRequested: boolean;
+  clearAuthDialogRequest: () => void;
   logout: () => void;
   showToast: (msg: string) => void;
 }
@@ -53,6 +55,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [loginMode, setLoginMode] = useState<'picker' | 'form'>(() =>
     localPrefs.getAccounts().length > 0 ? 'picker' : 'form',
   );
+  const [authDialogRequested, setAuthDialogRequested] = useState(false);
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const [darkMode, setDarkMode] = useState<boolean>(() => localPrefs.getDarkMode());
   const [subjectColors, setSubjectColors] = useState<Record<string, string>>(() =>
@@ -187,14 +190,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const clearAuthDialogRequest = useCallback(() => {
+    setAuthDialogRequested(false);
+  }, []);
+
   const openAddAccount = useCallback(() => {
     setSession(null);
     setLoginMode('form');
+    setAuthDialogRequested(true);
   }, []);
 
   const openAccountPicker = useCallback(() => {
     setSession(null);
     setLoginMode(accounts.length > 0 ? 'picker' : 'form');
+    setAuthDialogRequested(true);
   }, [accounts.length]);
 
   const logout = useCallback(() => {
@@ -203,6 +212,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeAccount(activeId);
     }
     setSession(null);
+    setAuthDialogRequested(false);
     setRoute('dashboard');
   }, [session, removeAccount]);
 
@@ -228,6 +238,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeAccount,
         openAddAccount,
         openAccountPicker,
+        authDialogRequested,
+        clearAuthDialogRequest,
         logout,
         showToast,
       }}

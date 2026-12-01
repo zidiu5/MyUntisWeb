@@ -258,8 +258,13 @@ async function startServer() {
         headers,
         body: body !== undefined && allowedMethod !== 'GET' && allowedMethod !== 'DELETE' ? JSON.stringify(body) : undefined,
       });
-      const text = await upstream.text();
-      res.status(upstream.status).type(upstream.headers.get('content-type') || 'application/json').send(text);
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+      const contentDisposition = upstream.headers.get('content-disposition');
+      if (contentDisposition) {
+        res.setHeader('Content-Disposition', contentDisposition);
+      }
+      res.status(upstream.status).type(contentType).send(buf);
     } catch (err: any) {
       res.status(502).json({ error: 'board_unavailable', message: err?.message });
     }

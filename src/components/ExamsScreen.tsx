@@ -171,14 +171,14 @@ export function ExamsScreen() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--outline-variant)]">
-              {filtered.map((exam) => {
+              {filtered.map((exam, idx) => {
                 const subjCol = getSubjectColor(exam.subject || exam.name, subjectColors);
                 const diff = daysBetween(today, exam.date);
                 const isSoon = !exam.isPast && diff >= 0 && diff <= 3;
 
                 return (
                   <tr
-                    key={exam.id}
+                    key={`${exam.id}-${exam.date}-${idx}`}
                     className={`hover:bg-[var(--surface-variant)]/30 transition ${
                       exam.isPast ? 'opacity-70' : ''
                     }`}
@@ -252,7 +252,7 @@ export function ExamsScreen() {
 
       {/* Mobile Cards */}
       <div className="md:hidden space-y-2.5">
-        {filtered.map((exam) => {
+        {filtered.map((exam, idx) => {
           const subjCol = getSubjectColor(exam.subject || exam.name, subjectColors);
           const diff = daysBetween(today, exam.date);
           const open = expandedId === exam.id;
@@ -260,7 +260,7 @@ export function ExamsScreen() {
 
           return (
             <div
-              key={exam.id}
+              key={`${exam.id}-${exam.date}-${idx}`}
               onClick={() => setExpandedId(open ? null : exam.id)}
               className={`bg-[var(--surface)] rounded-xl p-3.5 border transition cursor-pointer ${
                 exam.isPast

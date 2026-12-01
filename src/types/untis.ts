@@ -169,6 +169,15 @@ export interface BoardAttachment {
   name: string;
   mime: string;
   size: number;
+  url?: string;
+  downloadUrl?: string;
+  previewUrl?: string;
+}
+
+export interface BoardContext {
+  token: string;
+  schoolId: string | number;
+  classId: string | number;
 }
 
 export interface BoardPost {

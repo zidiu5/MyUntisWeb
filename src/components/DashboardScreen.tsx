@@ -287,7 +287,7 @@ export function DashboardScreen() {
               </div>
             ) : (
               <div className="divide-y divide-[var(--outline-variant)]">
-                {todayLessons.map((l) => {
+                {todayLessons.map((l, idx) => {
                   const col = getSubjectColor(l.subject.shortName, subjectColors);
                   const cancelled = l.code === 'CANCELLED';
                   const statusText =
@@ -303,7 +303,7 @@ export function DashboardScreen() {
 
                   return (
                     <button
-                      key={l.id}
+                      key={`${l.id}-${l.startTime}-${idx}`}
                       onClick={() => setRoute('timetable')}
                       className="w-full px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 sm:gap-3 hover:bg-[var(--surface-variant)]/40 transition text-left cursor-pointer"
                     >
@@ -379,12 +379,12 @@ export function DashboardScreen() {
               </div>
             ) : (
               <div className="divide-y divide-[var(--outline-variant)]">
-                {upcomingExams.slice(0, 4).map((exam) => {
+                {upcomingExams.slice(0, 4).map((exam, idx) => {
                   const diff = daysBetween(today, exam.date);
                   const subjCol = getSubjectColor(exam.subject || exam.name, subjectColors);
                   return (
                     <button
-                      key={exam.id}
+                      key={`${exam.id}-${exam.date}-${idx}`}
                       onClick={() => setRoute('exams')}
                       className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--surface-variant)]/40 transition text-left cursor-pointer"
                     >
@@ -450,12 +450,12 @@ export function DashboardScreen() {
               </div>
             ) : (
               <div className="divide-y divide-[var(--outline-variant)]">
-                {openHomework.slice(0, 6).map((hw) => {
+                {openHomework.slice(0, 6).map((hw, idx) => {
                   const col = getSubjectColor(hw.subjectShortName, subjectColors);
                   const overdue = hw.dueDate < today;
                   return (
                     <div
-                      key={hw.id}
+                      key={`${hw.id}-${hw.dueDate}-${idx}`}
                       className="px-4 py-2.5 flex items-start gap-3 hover:bg-[var(--surface-variant)]/35 transition"
                     >
                       <button
@@ -522,8 +522,8 @@ export function DashboardScreen() {
                 </div>
               ) : (
                 <div className="divide-y divide-[var(--outline-variant)]">
-                  {todayMensaMenus.map((m) => (
-                    <div key={m.planTitle} className="px-4 py-3">
+                  {todayMensaMenus.map((m, idx) => (
+                    <div key={`${m.planTitle}-${idx}`} className="px-4 py-3">
                       <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--tertiary)]">
                         {m.planTitle} · {m.dayName}
                       </div>

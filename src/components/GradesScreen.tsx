@@ -548,8 +548,8 @@ export function GradesScreen() {
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-[var(--outline-variant)]">
-                                {subject.entries.map((e) => (
-                                  <tr key={e.id} className="hover:bg-[var(--surface-variant)]/25">
+                                {subject.entries.map((e, idx) => (
+                                  <tr key={`${e.id}-${e.date}-${idx}`} className="hover:bg-[var(--surface-variant)]/25">
                                     <td className="py-2.5 px-3 font-mono-tabular text-xs text-[var(--on-surface-variant)]">
                                       {formatGermanDate(e.date, {
                                         day: '2-digit',
@@ -804,9 +804,9 @@ export function GradesScreen() {
                             )}
 
                             <div className="divide-y divide-[var(--outline-variant)]/60">
-                              {subject.entries.map((e) => (
+                              {subject.entries.map((e, idx) => (
                                 <div
-                                  key={e.id}
+                                  key={`${e.id}-${e.date}-${idx}`}
                                   className="px-4 py-2.5 flex items-center justify-between gap-3"
                                 >
                                   <div className="flex items-center gap-3 min-w-0">
@@ -977,8 +977,8 @@ export function GradesScreen() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--outline-variant)]">
-                    {absences.map((a) => (
-                      <tr key={a.id} className="hover:bg-[var(--surface-variant)]/30">
+                    {absences.map((a, idx) => (
+                      <tr key={`${a.id}-${a.date}-${idx}`} className="hover:bg-[var(--surface-variant)]/30">
                         <td className="py-3 px-4 text-xs font-semibold text-[var(--on-surface)] tabular-nums">
                           {formatGermanDate(a.date, {
                             weekday: 'short',
@@ -1009,11 +1009,11 @@ export function GradesScreen() {
 
               {/* Mobile Cards */}
               <div className="md:hidden space-y-2.5">
-                {absences.map((a) => {
+                {absences.map((a, idx) => {
                   const open = expandedAbsenceId === a.id;
                   return (
                     <div
-                      key={a.id}
+                      key={`${a.id}-${a.date}-${idx}`}
                       onClick={() => setExpandedAbsenceId(open ? null : a.id)}
                       className="bg-[var(--surface)] rounded-xl p-3.5 border border-[var(--outline-variant)] cursor-pointer"
                     >
@@ -1236,11 +1236,11 @@ function SubjectDetailScreen({
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {realSorted.map((e) => {
+            {realSorted.map((e, idx) => {
               const c = gradeColor(e.markValue, darkMode);
               return (
                 <span
-                  key={e.id}
+                  key={`${e.id}-${e.date}-${idx}`}
                   className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-extrabold tabular-nums border"
                   style={{
                     backgroundColor: hexToRgba(c, 0.12),
