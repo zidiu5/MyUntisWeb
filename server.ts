@@ -9,6 +9,61 @@ const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD =
   process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 
+function parseCookieHeader(header?: string): Map<string, string> {
+  const jar = new Map<string, string>();
+  if (!header) return jar;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = part.slice(idx + 1).trim();
+      if (k) jar.set(k, v);
+    }
+  }
+  return jar;
+}
+
+function getSetCookies(headers: Headers): string[] {
+  const h = headers as Headers & { getSetCookie?: () => string[] };
+  if (typeof h.getSetCookie === 'function') {
+    return h.getSetCookie();
+  }
+  const single = headers.get('set-cookie');
+  return single ? [single] : [];
+}
+
+function mergeUntisCookies(
+  existingCookieStr: string | undefined,
+  sessionId: string | undefined,
+  school: string | undefined,
+  upstreamHeaders?: Headers,
+): string {
+  const jar = parseCookieHeader(existingCookieStr);
+  if (sessionId && sessionId.trim() && !jar.has('JSESSIONID')) {
+    jar.set('JSESSIONID', sessionId.trim());
+  }
+  if (upstreamHeaders) {
+    for (const sc of getSetCookies(upstreamHeaders)) {
+      const pair = sc.split(';')[0];
+      const idx = pair.indexOf('=');
+      if (idx > 0) {
+        const k = pair.slice(0, idx).trim();
+        const v = pair.slice(idx + 1).trim();
+        if (k && v && v !== '""') {
+          jar.set(k, v);
+        }
+      }
+    }
+  }
+  if (school && school.trim() && !jar.has('schoolname')) {
+    const encoded = Buffer.from(school.trim(), 'utf8').toString('base64');
+    jar.set('schoolname', `"_${encoded}"`);
+  }
+  return Array.from(jar.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('; ');
+}
+
 function normalizeUntisOrigin(server: string): string | null {
   const cleaned = server
     .trim()
@@ -54,7 +109,7 @@ async function startServer() {
   // ── Untis JSON-RPC Proxy ─────────────────────────────────────
   app.post('/api/untis/rpc', async (req, res) => {
     try {
-      const { server, school, sessionId, payload } = req.body || {};
+      const { server, school, sessionId, cookies, payload } = req.body || {};
       const origin = typeof server === 'string' ? normalizeUntisOrigin(server) : null;
       if (!origin || typeof school !== 'string' || !school.trim() || !payload) {
         res.status(400).json({ error: { message: 'Ungültige Anfrageparameter' } });
@@ -62,8 +117,13 @@ async function startServer() {
       }
       const url = `${origin}/WebUntis/jsonrpc.do?school=${encodeURIComponent(school.trim())}`;
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (typeof sessionId === 'string' && sessionId.trim()) {
-        headers['Cookie'] = `JSESSIONID=${sessionId.trim()}`;
+      const cookieHeader = mergeUntisCookies(
+        typeof cookies === 'string' ? cookies : undefined,
+        typeof sessionId === 'string' ? sessionId : undefined,
+        school,
+      );
+      if (cookieHeader) {
+        headers['Cookie'] = cookieHeader;
       }
       const upstream = await fetch(url, {
         method: 'POST',
@@ -71,6 +131,15 @@ async function startServer() {
         body: JSON.stringify(payload),
       });
       const text = await upstream.text();
+      const updatedCookies = mergeUntisCookies(
+        cookieHeader,
+        typeof sessionId === 'string' ? sessionId : undefined,
+        school,
+        upstream.headers,
+      );
+      if (updatedCookies) {
+        res.setHeader('X-Untis-Cookies', updatedCookies);
+      }
       res.status(upstream.status).type('application/json').send(text);
     } catch (err: any) {
       res.status(502).json({ error: { message: err?.message || 'Untis-Server nicht erreichbar' } });
@@ -80,7 +149,15 @@ async function startServer() {
   // ── Untis REST API Proxy ─────────────────────────────────────
   app.post('/api/untis/rest', async (req, res) => {
     try {
-      const { server, path: apiPath, sessionId, bearerToken, rawText } = req.body || {};
+      const {
+        server,
+        path: apiPath,
+        sessionId,
+        cookies,
+        school,
+        bearerToken,
+        rawText,
+      } = req.body || {};
       const origin = typeof server === 'string' ? normalizeUntisOrigin(server) : null;
       if (
         !origin ||
@@ -92,18 +169,43 @@ async function startServer() {
         res.status(400).json({ error: 'Ungültiger API-Pfad' });
         return;
       }
-      const headers: Record<string, string> = {};
+      const headers: Record<string, string> = {
+        Accept: rawText ? 'text/plain, */*' : 'application/json, text/plain, */*',
+        'X-Requested-With': 'XMLHttpRequest',
+      };
+      const cookieHeader = mergeUntisCookies(
+        typeof cookies === 'string' ? cookies : undefined,
+        typeof sessionId === 'string' ? sessionId : undefined,
+        typeof school === 'string' ? school : undefined,
+      );
+      if (cookieHeader) {
+        headers['Cookie'] = cookieHeader;
+      }
       if (typeof bearerToken === 'string' && bearerToken.trim()) {
         headers['Authorization'] = `Bearer ${bearerToken.trim()}`;
-      } else if (typeof sessionId === 'string' && sessionId.trim()) {
-        headers['Cookie'] = `JSESSIONID=${sessionId.trim()}`;
       }
       const upstream = await fetch(`${origin}${apiPath}`, { method: 'GET', headers });
       const text = await upstream.text();
+      const updatedCookies = mergeUntisCookies(
+        cookieHeader,
+        typeof sessionId === 'string' ? sessionId : undefined,
+        typeof school === 'string' ? school : undefined,
+        upstream.headers,
+      );
+      if (updatedCookies) {
+        res.setHeader('X-Untis-Cookies', updatedCookies);
+      }
+
+      const ct = upstream.headers.get('content-type') || '';
+      if (!rawText && (ct.includes('text/html') || text.trimStart().startsWith('<'))) {
+        res.status(401).json({ error: 'Nicht autorisiert (WebUntis Session ungültig)' });
+        return;
+      }
+
       if (rawText) {
         res.status(upstream.status).type('text/plain').send(text);
       } else {
-        res.status(upstream.status).type(upstream.headers.get('content-type') || 'application/json').send(text);
+        res.status(upstream.status).type(ct || 'application/json').send(text);
       }
     } catch (err: any) {
       res.status(502).json({ error: err?.message || 'Untis-REST-API nicht erreichbar' });

@@ -131,7 +131,33 @@ export async function searchSchools(term: string): Promise<SchoolResult[]> {
 }
 
 // ── Real Untis API helpers ───────────────────────────────────
-async function rpcCall(server: string, school: string, method: string, params: unknown, sessionId?: string) {
+function parseNumericGrade(raw: string): number {
+  const s = raw.trim().replace(',', '.');
+  if (!s) return 0;
+  if (s.includes('/')) {
+    const [a, b] = s.split('/').map(Number);
+    if (!Number.isNaN(a) && !Number.isNaN(b) && a > 0 && b > 0) return (a + b) / 2;
+  }
+  if (s.endsWith('+')) {
+    const base = Number(s.slice(0, -1));
+    if (!Number.isNaN(base) && base > 0) return base + 0.25;
+  }
+  if (s.endsWith('-')) {
+    const base = Number(s.slice(0, -1));
+    if (!Number.isNaN(base) && base > 0) return base - 0.25;
+  }
+  const n = Number(s);
+  return !Number.isNaN(n) && n > 0 ? n : 0;
+}
+
+async function rpcCallWithMeta(
+  server: string,
+  school: string,
+  method: string,
+  params: unknown,
+  sessionId?: string,
+  cookies?: string,
+): Promise<{ result: any; cookies?: string }> {
   const res = await fetch('/api/untis/rpc', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -139,6 +165,7 @@ async function rpcCall(server: string, school: string, method: string, params: u
       server,
       school,
       sessionId,
+      cookies,
       payload: {
         id: String(Date.now()),
         method,
@@ -147,11 +174,24 @@ async function rpcCall(server: string, school: string, method: string, params: u
       },
     }),
   });
+  const nextCookies = res.headers.get('X-Untis-Cookies') || cookies;
   const json = await res.json();
   if (json?.error) {
     throw new Error(json.error.message || 'Untis API Fehler');
   }
-  return json?.result;
+  return { result: json?.result, cookies: nextCookies };
+}
+
+async function rpcCall(
+  server: string,
+  school: string,
+  method: string,
+  params: unknown,
+  sessionId?: string,
+  cookies?: string,
+) {
+  const { result } = await rpcCallWithMeta(server, school, method, params, sessionId, cookies);
+  return result;
 }
 
 async function untisRest(
@@ -160,12 +200,25 @@ async function untisRest(
   sessionId: string,
   bearerToken?: string,
   rawText = false,
+  sessionOrMeta?: { cookies?: string; school?: string; onCookies?: (c: string) => void },
 ): Promise<{ ok: boolean; status: number; data: any }> {
   const res = await fetch('/api/untis/rest', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ server, path, sessionId, bearerToken, rawText }),
+    body: JSON.stringify({
+      server,
+      path,
+      sessionId,
+      cookies: sessionOrMeta?.cookies,
+      school: sessionOrMeta?.school,
+      bearerToken,
+      rawText,
+    }),
   });
+  const updatedCookies = res.headers.get('X-Untis-Cookies');
+  if (updatedCookies && sessionOrMeta?.onCookies) {
+    sessionOrMeta.onCookies(updatedCookies);
+  }
   const text = await res.text();
   if (rawText) {
     return { ok: res.ok, status: res.status, data: text };
@@ -177,8 +230,22 @@ async function untisRest(
   }
 }
 
-async function fetchBearerToken(server: string, sessionId: string): Promise<string | undefined> {
-  const res = await untisRest(server, '/WebUntis/api/token/new', sessionId, undefined, true);
+function cookieMeta(session: UserSession) {
+  return {
+    cookies: session.cookies,
+    school: session.school,
+    onCookies: (c: string) => {
+      session.cookies = c;
+    },
+  };
+}
+
+async function fetchBearerToken(
+  server: string,
+  sessionId: string,
+  meta?: { cookies?: string; school?: string; onCookies?: (c: string) => void },
+): Promise<string | undefined> {
+  const res = await untisRest(server, '/WebUntis/api/token/new', sessionId, undefined, true, meta);
   if (res.ok && typeof res.data === 'string') {
     const cleaned = res.data.trim().replace(/^"|"$/g, '');
     if (cleaned.startsWith('ey')) return cleaned;
@@ -193,11 +260,12 @@ export async function loginUntis(params: {
   server: string;
   schoolDisplayName?: string;
 }): Promise<UserSession> {
-  const result = await rpcCall(params.server, params.school, 'authenticate', {
+  const auth = await rpcCallWithMeta(params.server, params.school, 'authenticate', {
     user: params.username,
     password: params.password,
     client: 'MyUntis',
   });
+  const result = auth.result;
   if (!result?.sessionId) {
     throw new Error('Keine Session erhalten. Zugangsdaten prüfen.');
   }
@@ -206,15 +274,26 @@ export async function loginUntis(params: {
   const personType: number = result.personType ?? 5;
   let personId: number = result.personId ?? 0;
   let className = '';
-  const bearerToken = await fetchBearerToken(params.server, sessionId);
+  let cookies = auth.cookies;
+  const meta = {
+    get cookies() {
+      return cookies;
+    },
+    school: params.school,
+    onCookies: (c: string) => {
+      cookies = c;
+    },
+  };
+
+  const bearerToken = await fetchBearerToken(params.server, sessionId, meta);
 
   // Resolve studentId (for parents) & className via timetable/filter
   const start = todayIso();
   const end = addDays(start, 7);
   const filterPath = `/WebUntis/api/rest/view/v1/timetable/filter?resourceType=STUDENT&timetableType=MY_TIMETABLE&start=${start}&end=${end}`;
-  let filterRes = await untisRest(params.server, filterPath, sessionId);
+  let filterRes = await untisRest(params.server, filterPath, sessionId, undefined, false, meta);
   if (!filterRes.ok && bearerToken) {
-    filterRes = await untisRest(params.server, filterPath, sessionId, bearerToken);
+    filterRes = await untisRest(params.server, filterPath, sessionId, bearerToken, false, meta);
   }
   if (filterRes.ok && filterRes.data) {
     const d = filterRes.data;
@@ -231,6 +310,7 @@ export async function loginUntis(params: {
   const session: UserSession = {
     accountId,
     sessionId,
+    cookies,
     bearerToken,
     personId,
     personType,
@@ -265,12 +345,16 @@ export async function fetchLessons(
     return generateDemoLessons(startIso, endIso);
   }
 
-  const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
+  const meta = cookieMeta(session);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+
   const path =
     `/WebUntis/api/rest/view/v1/timetable/entries?start=${startIso}&end=${endIso}` +
     `&format=1&resourceType=STUDENT&resources=${session.personId}&periodTypes=&timetableType=MY_TIMETABLE&layout=START_TIME`;
 
-  const res = await untisRest(session.server, path, session.sessionId, bearer);
+  const res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   if (!res.ok || !res.data?.days) {
     throw new Error(`Stundenplan konnte nicht geladen werden (HTTP ${res.status})`);
   }
@@ -341,16 +425,19 @@ export async function fetchLessonDetail(
   if (session.isDemo) {
     return getDemoLessonDetail(lesson);
   }
+  const meta = cookieMeta(session);
   const startDt = `${lesson.date}T${lesson.startTime}:00`;
   const endDt = `${lesson.date}T${lesson.endTime}:00`;
   const path =
     `/WebUntis/api/rest/view/v2/calendar-entry/detail?elementId=${session.personId}&elementType=5` +
     `&endDateTime=${encodeURIComponent(endDt)}&homeworkOption=DUE&startDateTime=${encodeURIComponent(startDt)}`;
 
-  const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
-  let res = await untisRest(session.server, path, session.sessionId, bearer);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+  let res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   if (!res.ok) {
-    res = await untisRest(session.server, path, session.sessionId);
+    res = await untisRest(session.server, path, session.sessionId, undefined, false, meta);
   }
   const entry =
     res.data?.calendarEntries?.find((e: any) => e.subject?.shortName === lesson.subject.shortName) ||
@@ -378,13 +465,16 @@ export async function fetchHomework(session: UserSession): Promise<Homework[]> {
     return getDemoHomework().map((h) => ({ ...h, isCompleted: completed.has(h.id) || h.isCompleted }));
   }
 
+  const meta = cookieMeta(session);
   const start = isoToUntisInt(addDays(todayIso(), -14));
   const end = isoToUntisInt(addDays(todayIso(), 42));
   const path = `/WebUntis/api/homeworks/lessons?startDate=${start}&endDate=${end}`;
-  const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
-  let res = await untisRest(session.server, path, session.sessionId);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+  let res = await untisRest(session.server, path, session.sessionId, undefined, false, meta);
   if (!res.ok && bearer) {
-    res = await untisRest(session.server, path, session.sessionId, bearer);
+    res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   }
   const data = res.data?.data;
   if (!data?.homeworks) return [];
@@ -427,79 +517,151 @@ export async function fetchGradesAndYears(
     };
   }
 
-  const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
-  let targetYearId = yearId;
-  if (!targetYearId) {
-    try {
-      const sy = await rpcCall(session.server, session.school, 'getCurrentSchoolYear', {}, session.sessionId);
-      targetYearId = sy?.id || 0;
-    } catch {
-      targetYearId = 0;
+  const meta = cookieMeta(session);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+
+  // Fetch all available school years + current school year
+  let years: SchoolYearOption[] = [];
+  let currentYearId = 0;
+  try {
+    const [allYears, currYear] = await Promise.all([
+      rpcCall(session.server, session.school, 'getSchoolyears', {}, session.sessionId, session.cookies).catch(() => null),
+      rpcCall(session.server, session.school, 'getCurrentSchoolYear', {}, session.sessionId, session.cookies).catch(() => null),
+    ]);
+    if (currYear?.id) currentYearId = Number(currYear.id);
+    if (Array.isArray(allYears) && allYears.length > 0) {
+      years = [...allYears]
+        .sort((a: any, b: any) => Number(b.startDate || b.id) - Number(a.startDate || a.id))
+        .map((y: any) => ({ id: Number(y.id), name: String(y.name || y.id) }));
+    } else if (currYear?.id) {
+      years = [{ id: Number(currYear.id), name: String(currYear.name || 'Aktuelles Jahr') }];
+    }
+  } catch {
+    // ignore schoolyear lookup failure
+  }
+
+  const targetYearId = yearId || currentYearId || years[0]?.id || 0;
+
+  const listPathWithYear = `/WebUntis/api/classreg/grade/grading/list?studentId=${session.personId}${
+    targetYearId ? `&schoolyearId=${targetYearId}` : ''
+  }`;
+  const listPathNoYear = `/WebUntis/api/classreg/grade/grading/list?studentId=${session.personId}`;
+
+  let listRes = await untisRest(session.server, listPathWithYear, session.sessionId, undefined, false, meta);
+  if (!listRes.ok && bearer) {
+    listRes = await untisRest(session.server, listPathWithYear, session.sessionId, bearer, false, meta);
+  }
+  if (!listRes.ok && targetYearId) {
+    listRes = await untisRest(session.server, listPathNoYear, session.sessionId, undefined, false, meta);
+    if (!listRes.ok && bearer) {
+      listRes = await untisRest(session.server, listPathNoYear, session.sessionId, bearer, false, meta);
     }
   }
 
-  const listPath = `/WebUntis/api/classreg/grade/grading/list?studentId=${session.personId}${
-    targetYearId ? `&schoolyearId=${targetYearId}` : ''
-  }`;
-  let listRes = await untisRest(session.server, listPath, session.sessionId);
-  if (!listRes.ok && bearer) {
-    listRes = await untisRest(session.server, listPath, session.sessionId, bearer);
+  if (!listRes.ok || !listRes.data) {
+    throw new Error(`Noten konnten nicht geladen werden (HTTP ${listRes.status})`);
   }
 
-  const lessons: any[] = listRes.data?.data?.lessons || [];
-  const finalMarks: Record<string, any> = listRes.data?.data?.finalMarkByLessonId || {};
+  const listPayload = listRes.data?.data || listRes.data;
+  const lessons: any[] = listPayload?.lessons || [];
+  const finalMarks: Record<string, any> = listPayload?.finalMarkByLessonId || {};
 
   const subjects: SubjectWithGrades[] = [];
   await Promise.all(
     lessons.map(async (lesson) => {
-      const lPath = `/WebUntis/api/classreg/grade/grading/lesson?studentId=${session.personId}&lessonId=${lesson.id}`;
-      let lRes = await untisRest(session.server, lPath, session.sessionId);
+      const lessonId = Number(lesson.id ?? lesson.lessonId);
+      if (!lessonId) return;
+
+      const lPathWithYear = `/WebUntis/api/classreg/grade/grading/lesson?studentId=${session.personId}&lessonId=${lessonId}${
+        targetYearId ? `&schoolyearId=${targetYearId}` : ''
+      }`;
+      const lPathPlain = `/WebUntis/api/classreg/grade/grading/lesson?studentId=${session.personId}&lessonId=${lessonId}`;
+
+      let lRes = await untisRest(session.server, lPathWithYear, session.sessionId, undefined, false, meta);
       if (!lRes.ok && bearer) {
-        lRes = await untisRest(session.server, lPath, session.sessionId, bearer);
+        lRes = await untisRest(session.server, lPathWithYear, session.sessionId, bearer, false, meta);
       }
-      const grades = lRes.data?.data?.grades || [];
+      if ((!lRes.ok || !(lRes.data?.data?.grades || lRes.data?.grades)) && targetYearId) {
+        let lResFallback = await untisRest(session.server, lPathPlain, session.sessionId, undefined, false, meta);
+        if (!lResFallback.ok && bearer) {
+          lResFallback = await untisRest(session.server, lPathPlain, session.sessionId, bearer, false, meta);
+        }
+        if (lResFallback.ok) lRes = lResFallback;
+      }
+
+      const lessonPayload = lRes.data?.data || lRes.data;
+      const grades: any[] = lessonPayload?.grades || lessonPayload?.gradeList || [];
       const entries = grades
-        .filter((g: any) => g.mark && g.mark.markDisplayValue > 0)
-        .map((g: any) => ({
-          id: g.id,
-          markName: g.mark.name || String(g.mark.markDisplayValue),
-          markValue: Number(g.mark.markDisplayValue),
-          description: (g.text || '').trim(),
-          examType: g.examType?.name || '',
-          date: untisIntToIsoDate(g.date),
-        }))
+        .filter((g: any) => {
+          const m = g?.mark;
+          if (!m) return Number(g?.markDisplayValue) > 0;
+          return Number(m.markDisplayValue) > 0 || Boolean(String(m.name || '').trim());
+        })
+        .map((g: any) => {
+          const m = g.mark || {};
+          const markName = String(m.name || m.markDisplayValue || g.markDisplayValue || '').trim();
+          const rawVal = Number(m.markDisplayValue ?? g.markDisplayValue ?? 0);
+          const markValue = rawVal > 0 ? rawVal : parseNumericGrade(markName);
+          return {
+            id: Number(g.id || Math.random() * 1_000_000),
+            markName: markName || String(markValue),
+            markValue,
+            description: String(g.text || '').trim(),
+            examType: String(g.examType?.name || g.examType || '').trim(),
+            date: g.date ? untisIntToIsoDate(Number(g.date)) : todayIso(),
+          };
+        })
+        .filter((e: any) => e.markValue > 0)
         .sort((a: any, b: any) => b.date.localeCompare(a.date));
 
-      if (entries.length > 0) {
+      const finalMarkName = String(
+        finalMarks[String(lessonId)]?.assignedMark?.name ||
+          finalMarks[String(lessonId)]?.mark?.name ||
+          '',
+      ).trim();
+
+      if (entries.length > 0 || finalMarkName) {
+        const subjStr = Array.isArray(lesson.subjects)
+          ? lesson.subjects.map((s: any) => s?.shortName || s?.name || s).join(', ')
+          : String(lesson.subjects || lesson.subject || '?');
+        const teachersStr = Array.isArray(lesson.teachers)
+          ? lesson.teachers.map((t: any) => t?.shortName || t?.name || t).join(', ')
+          : String(lesson.teachers || '');
+
         subjects.push({
-          lessonId: lesson.id,
-          subjectShort: lesson.subjects || '?',
-          subjectLong: lesson.subjects || '?',
-          teachers: lesson.teachers || '',
+          lessonId,
+          subjectShort: subjStr || '?',
+          subjectLong: subjStr || '?',
+          teachers: teachersStr,
           entries,
-          finalMarkName: finalMarks[String(lesson.id)]?.assignedMark?.name || '',
+          finalMarkName,
         });
       }
     }),
   );
 
   subjects.sort((a, b) => a.subjectShort.localeCompare(b.subjectShort));
-  return { subjects, years: targetYearId ? [{ id: targetYearId, name: 'Aktuelles Jahr' }] : [] };
+  return { subjects, years };
 }
 
 export async function fetchAbsences(session: UserSession): Promise<Absence[]> {
   if (session.isDemo) return getDemoAbsences();
 
+  const meta = cookieMeta(session);
   const now = new Date();
   const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const start = isoToUntisInt(`${year}-09-01`);
   const end = isoToUntisInt(`${year + 1}-07-01`);
   const path = `/WebUntis/api/classreg/absences/students?startDate=${start}&endDate=${end}&studentId=${session.personId}&excuseStatusId=-1`;
 
-  const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
-  let res = await untisRest(session.server, path, session.sessionId);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+  let res = await untisRest(session.server, path, session.sessionId, undefined, false, meta);
   if (!res.ok && bearer) {
-    res = await untisRest(session.server, path, session.sessionId, bearer);
+    res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   }
   const list = res.data?.data?.absences || [];
   return list
@@ -520,13 +682,20 @@ export async function fetchAbsences(session: UserSession): Promise<Absence[]> {
 export async function fetchExams(session: UserSession): Promise<Exam[]> {
   if (session.isDemo) return getDemoExams();
 
+  const meta = cookieMeta(session);
   const now = new Date();
   const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const start = isoToUntisInt(`${year}-09-01`);
   const end = isoToUntisInt(`${year + 1}-07-01`);
   const path = `/WebUntis/api/exams?startDate=${start}&endDate=${end}&studentId=${session.personId}&withGrades=true&klasseId=-1`;
 
-  const res = await untisRest(session.server, path, session.sessionId);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+  let res = await untisRest(session.server, path, session.sessionId, undefined, false, meta);
+  if (!res.ok && bearer) {
+    res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
+  }
   const items = res.data?.data?.exams || [];
   const today = todayIso();
 
@@ -554,16 +723,19 @@ export async function fetchExams(session: UserSession): Promise<Exam[]> {
 export async function fetchClassReg(session: UserSession): Promise<ClassRegEntry[]> {
   if (session.isDemo) return getDemoClassReg();
 
+  const meta = cookieMeta(session);
   const now = new Date();
   const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const start = isoToUntisInt(`${year}-09-01`);
   const end = isoToUntisInt(`${year + 1}-07-01`);
   const path = `/WebUntis/api/classreg/classregevents?startDate=${start}&endDate=${end}&studentId=${session.personId}`;
 
-  const bearer = session.bearerToken || (await fetchBearerToken(session.server, session.sessionId));
-  let res = await untisRest(session.server, path, session.sessionId);
+  const bearer =
+    session.bearerToken || (await fetchBearerToken(session.server, session.sessionId, meta));
+  if (bearer) session.bearerToken = bearer;
+  let res = await untisRest(session.server, path, session.sessionId, undefined, false, meta);
   if (!res.ok && bearer) {
-    res = await untisRest(session.server, path, session.sessionId, bearer);
+    res = await untisRest(session.server, path, session.sessionId, bearer, false, meta);
   }
   const rows = res.data?.data?.rows || [];
   return rows

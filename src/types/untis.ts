@@ -21,6 +21,7 @@ export interface SavedAccount {
 export interface UserSession {
   accountId: string;
   sessionId: string;
+  cookies?: string;
   bearerToken?: string;
   personId: number;
   personType: number; // 5 = student, 12 = parent

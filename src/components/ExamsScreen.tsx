@@ -54,7 +54,7 @@ export function ExamsScreen() {
       <div
         key={exam.id}
         onClick={() => setExpandedId(open ? null : exam.id)}
-        className={`bg-[var(--surface)] rounded-2xl p-3.5 shadow-xs border transition cursor-pointer ${
+        className={`bg-[var(--surface)] rounded-2xl p-4 shadow-xs border transition cursor-pointer ${
           exam.isPast
             ? 'opacity-70 border-[var(--outline-variant)]/40'
             : isSoon
@@ -140,61 +140,68 @@ export function ExamsScreen() {
 
   return (
     <div className="flex flex-col h-full">
-      {/* Top Bar */}
-      <div className="bg-[var(--surface)] border-b border-[var(--outline-variant)]/50 px-3 py-2.5 flex items-center justify-between sticky top-0 z-20">
-        <div className="flex items-center gap-2">
+      <div className="bg-[var(--surface)] border-b border-[var(--outline-variant)]/50 px-3 md:px-6 py-2.5 md:py-3 sticky top-0 z-20">
+        <div className="max-w-6xl mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setRoute('dashboard')}
+              aria-label="Zurück"
+              className="md:hidden p-2 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface)] cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5" />
+            </button>
+            <h1 className="text-lg md:text-xl font-bold text-[var(--on-surface)]">Prüfungen</h1>
+          </div>
           <button
-            onClick={() => setRoute('dashboard')}
-            aria-label="Zurück"
-            className="p-2 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface)] cursor-pointer"
+            onClick={loadExams}
+            disabled={loading}
+            aria-label="Aktualisieren"
+            className="p-2 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
-          <h1 className="text-lg font-bold text-[var(--on-surface)]">Prüfungen</h1>
         </div>
-        <button
-          onClick={loadExams}
-          disabled={loading}
-          aria-label="Aktualisieren"
-          className="p-2 rounded-xl hover:bg-[var(--surface-variant)]/60 text-[var(--on-surface-variant)] cursor-pointer"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-        </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
-        {error && (
-          <div className="bg-[var(--error-container)] text-[var(--on-error-container)] rounded-2xl p-3 text-xs">
-            {error}
-          </div>
-        )}
+      <div className="flex-1 overflow-y-auto px-4 md:px-6 py-4">
+        <div className="max-w-6xl mx-auto space-y-5">
+          {error && (
+            <div className="bg-[var(--error-container)] text-[var(--on-error-container)] rounded-2xl p-3 text-xs">
+              {error}
+            </div>
+          )}
 
-        {!loading && exams.length === 0 && (
-          <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 p-8 text-center mt-2">
-            <GraduationCap className="w-10 h-10 mx-auto text-[#6A1B9A]/70 mb-2" />
-            <p className="text-sm font-semibold text-[var(--on-surface)]">
-              Keine Prüfungen eingetragen
-            </p>
-          </div>
-        )}
+          {!loading && exams.length === 0 && (
+            <div className="bg-[var(--surface)] rounded-2xl border border-[var(--outline-variant)]/50 p-10 text-center mt-2">
+              <GraduationCap className="w-10 h-10 mx-auto text-[#6A1B9A]/70 mb-2" />
+              <p className="text-sm font-semibold text-[var(--on-surface)]">
+                Keine Prüfungen eingetragen
+              </p>
+            </div>
+          )}
 
-        {upcoming.length > 0 && (
-          <div className="space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--on-surface-variant)] px-1">
-              Anstehende Prüfungen ({upcoming.length})
-            </h2>
-            {upcoming.map(renderExamCard)}
-          </div>
-        )}
+          {upcoming.length > 0 && (
+            <div className="space-y-2.5">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--on-surface-variant)] px-1">
+                Anstehende Prüfungen ({upcoming.length})
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {upcoming.map(renderExamCard)}
+              </div>
+            </div>
+          )}
 
-        {past.length > 0 && (
-          <div className="space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--on-surface-variant)] px-1">
-              Vergangene Prüfungen ({past.length})
-            </h2>
-            {past.map(renderExamCard)}
-          </div>
-        )}
+          {past.length > 0 && (
+            <div className="space-y-2.5">
+              <h2 className="text-xs font-bold uppercase tracking-wide text-[var(--on-surface-variant)] px-1">
+                Vergangene Prüfungen ({past.length})
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {past.map(renderExamCard)}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
