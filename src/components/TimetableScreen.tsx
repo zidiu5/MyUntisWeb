@@ -358,15 +358,15 @@ export function TimetableScreen() {
               return (
                 <>
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-xs shrink-0"
+                        className="min-w-11 max-w-32 h-11 px-2.5 rounded-xl flex items-center justify-center text-white font-bold text-xs shrink-0"
                         style={{ backgroundColor: subjCol }}
                       >
-                        {detailLesson.subject.shortName}
+                        <span className="truncate">{detailLesson.subject.shortName}</span>
                       </div>
-                      <div>
-                        <h2 className="text-base font-bold text-[var(--on-surface)]">
+                      <div className="min-w-0">
+                        <h2 className="text-base font-bold text-[var(--on-surface)] truncate">
                           {detailData?.subjectLongName || detailLesson.subject.longName}
                         </h2>
                         <p className="text-xs text-[var(--on-surface-variant)] tabular-nums">
@@ -726,7 +726,7 @@ function DayView({
                 {lesson.startTime}–{lesson.endTime}
               </div>
               <span
-                className="text-xs font-bold px-2 py-0.5 rounded-md w-14 text-center shrink-0"
+                className="text-xs font-bold px-2 py-0.5 rounded-md min-w-14 max-w-28 truncate text-center shrink-0"
                 style={{
                   backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
                   color: darkMode ? '#FFFFFF' : subjCol,

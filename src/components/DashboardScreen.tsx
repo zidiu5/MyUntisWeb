@@ -312,7 +312,7 @@ export function DashboardScreen() {
                           {l.startTime}–{l.endTime}
                         </span>
                         <span
-                          className="text-[11px] font-bold px-1.5 sm:px-2 py-0.5 rounded-md w-11 sm:w-14 text-center shrink-0"
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-md min-w-11 sm:min-w-14 max-w-24 sm:max-w-28 truncate text-center shrink-0"
                           style={{
                             backgroundColor: hexToRgba(col, darkMode ? 0.25 : 0.14),
                             color: darkMode ? '#FFFFFF' : col,
@@ -390,7 +390,7 @@ export function DashboardScreen() {
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className="text-[11px] font-bold px-2 py-0.5 rounded-md w-14 text-center shrink-0"
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-md min-w-14 max-w-28 truncate text-center shrink-0"
                           style={{
                             backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
                             color: darkMode ? '#FFFFFF' : subjCol,

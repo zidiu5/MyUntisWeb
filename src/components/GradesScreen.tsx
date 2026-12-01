@@ -417,7 +417,7 @@ export function GradesScreen() {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span
-                            className="px-2 py-0.5 rounded-md text-[11px] font-bold w-12 text-center shrink-0"
+                            className="px-2.5 py-0.5 rounded-md text-[11px] font-bold min-w-12 max-w-28 truncate text-center shrink-0"
                             style={{
                               backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
                               color: darkMode ? '#FFFFFF' : subjCol,
@@ -748,7 +748,7 @@ export function GradesScreen() {
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <span
-                              className="px-2 py-0.5 rounded-md text-[11px] font-bold w-12 text-center shrink-0"
+                              className="px-2.5 py-0.5 rounded-md text-[11px] font-bold min-w-12 max-w-28 truncate text-center shrink-0"
                               style={{
                                 backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
                                 color: darkMode ? '#FFFFFF' : subjCol,

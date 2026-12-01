@@ -198,7 +198,7 @@ export function HomeworkScreen() {
             <thead>
               <tr className="border-b border-[var(--outline-variant)] bg-[var(--bg)]/70 text-[11px] font-semibold uppercase tracking-wider text-[var(--on-surface-variant)]">
                 <th className="py-2.5 px-4 w-12">Status</th>
-                <th className="py-2.5 px-3 w-36">Fach</th>
+                <th className="py-2.5 px-3 w-48">Fach</th>
                 <th className="py-2.5 px-3">Aufgabe</th>
                 <th className="py-2.5 px-3 w-32">Lehrperson</th>
                 <th className="py-2.5 px-3 w-28">Fällig am</th>
@@ -235,7 +235,7 @@ export function HomeworkScreen() {
                     <td className="py-3 px-3 align-top">
                       <div className="flex items-center gap-2">
                         <span
-                          className="text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0"
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-md max-w-28 truncate shrink-0"
                           style={{
                             backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
                             color: darkMode ? '#FFFFFF' : subjCol,
