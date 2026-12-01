@@ -1,0 +1,5 @@
+{
+  "name": "MyUntis",
+  "description": "Inoffizieller WebUntis-Client mit Stundenplan, Hausaufgaben, Noten & Ziel-Rechner, Fehlstunden, Prüfungen, Klassenbuch, Mensa und Schwarzem Brett.",
+  "requestFramePermissions": []
+}

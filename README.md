@@ -1,11 +1,26 @@
-<div align="center">
+# MyUntis Web
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+MyUntis Web ist ein moderner WebUntis-Client (React, TypeScript, Vite, Tailwind CSS & Express) für den Schulalltag – entwickelt für Desktop und Smartphone.
 
-  <h1>Built with AI Studio</h2>
+## Funktionen
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Stundenplan**: Tages-, Wochen- und Monatsansicht mit Farbkodierung pro Fach, Vertretungs-/Entfall-/Prüfungsmarkierungen und Detailansicht pro Stunde.
+- **Aufgaben**: Übersicht nach Fälligkeit (Heute, Morgen, Woche, Alle) mit lokal gespeicherten Erledigt-Markierungen.
+- **Noten & Fehlstunden**: Realwert & Zeugnisschnitt, Notensimulator (`8+`, `8-`, `7/8`), Ziel-Rechner, Notenverteilungs-Diagramm und Fehlstundenübersicht.
+- **Prüfungen & Klassenbuch**: Anstehende und vergangene Prüfungen sowie persönliche und klassenbezogene Einträge.
+- **Mensa & Schwarzes Brett**: Wöchentlicher Mensaplan (Standard & Vegetarisch inkl. Allergenlegende) sowie Klassen-Pinnwand.
+- **Einstellungen**: Dark Mode, benutzerdefinierte Fachfarben, Multi-Konto-Verwaltung und Demo-Modus.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Entwicklung & Start
 
-</div>
+```bash
+npm install
+npm run dev
+```
+
+Für einen Produktions-Build:
+
+```bash
+npm run build
+npm start
+```
