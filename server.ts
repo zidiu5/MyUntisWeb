@@ -6,7 +6,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const IS_PROD = process.env.NODE_ENV === 'production';
+const IS_PROD =
+  process.env.NODE_ENV === 'production' || process.argv.includes('--prod');
 
 function normalizeUntisOrigin(server: string): string | null {
   const cleaned = server
@@ -179,7 +180,7 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`MyUntis server listening on http://0.0.0.0:${PORT}`);
+    console.log(`MyUntis server listening on http://localhost:${PORT}`);
   });
 }
 

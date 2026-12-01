@@ -18,6 +18,8 @@ npm install
 npm run dev
 ```
 
+Öffne anschließend `http://localhost:3000` im Browser (nicht `0.0.0.0:3000`, da Windows diese Adresse im Browser blockiert).
+
 Für einen Produktions-Build:
 
 ```bash
