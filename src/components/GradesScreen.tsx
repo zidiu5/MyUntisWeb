@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ChevronDown,
+  Plus,
   RefreshCw,
   RotateCcw,
   Star,
+  Target,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -48,9 +50,13 @@ export function GradesScreen() {
   const [error, setError] = useState<string | null>(null);
 
   const [expandedIds, setExpandedIds] = useState<Set<number>>(() => new Set());
+  const [selectedLessonId, setSelectedLessonId] = useState<number | null>(null);
   const [detailLessonId, setDetailLessonId] = useState<number | null>(null);
   const [expandedAbsenceId, setExpandedAbsenceId] = useState<number | null>(null);
   const [simGrades, setSimGrades] = useState<Record<number, SimGradeEntry[]>>({});
+  const [desktopSimInput, setDesktopSimInput] = useState('');
+  const [desktopSimInvalid, setDesktopSimInvalid] = useState(false);
+  const [desktopGoalTarget, setDesktopGoalTarget] = useState(8);
 
   const loadData = useCallback(async () => {
     if (!session) return;
@@ -109,6 +115,7 @@ export function GradesScreen() {
   }, [detailLessonId]);
 
   const openDetail = (lessonId: number) => {
+    setSelectedLessonId(lessonId);
     setDetailLessonId(lessonId);
   };
 
@@ -162,35 +169,48 @@ export function GradesScreen() {
       ? subjects.find((s) => s.lessonId === detailLessonId) || null
       : null;
 
-  if (detailSubject) {
+  const activeDesktopStat = useMemo(() => {
+    if (stats.subjectStats.length === 0) return null;
     return (
-      <SubjectDetailScreen
-        subject={detailSubject}
-        sim={simGrades[detailSubject.lessonId] || []}
-        darkMode={darkMode}
-        onBack={closeDetail}
-        onAddSim={(raw) => addSimGrade(detailSubject.lessonId, raw)}
-        onRemoveSim={(idx) => removeSimGrade(detailSubject.lessonId, idx)}
-      />
+      stats.subjectStats.find((s) => s.subject.lessonId === selectedLessonId) ||
+      stats.subjectStats[0]
     );
-  }
+  }, [stats.subjectStats, selectedLessonId]);
 
   const allOpen = subjects.length > 0 && subjects.every((s) => expandedIds.has(s.lessonId));
 
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-6 py-4 md:py-6 space-y-4">
+    <>
+      {detailSubject && (
+        <div className="md:hidden">
+          <SubjectDetailScreen
+            subject={detailSubject}
+            sim={simGrades[detailSubject.lessonId] || []}
+            darkMode={darkMode}
+            onBack={closeDetail}
+            onAddSim={(raw) => addSimGrade(detailSubject.lessonId, raw)}
+            onRemoveSim={(idx) => removeSimGrade(detailSubject.lessonId, idx)}
+          />
+        </div>
+      )}
+
+      <div
+        className={`max-w-7xl mx-auto px-4 md:px-6 py-4 md:py-6 space-y-4 ${
+          detailSubject ? 'hidden md:block' : ''
+        }`}
+      >
       {/* Toolbar */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
               <h1 className="text-lg md:text-xl font-bold text-[var(--on-surface)]">
                 Noten & Fehlstunden
               </h1>
               {hasAnySim && (
                 <button
                   onClick={resetAllSim}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--primary)] hover:underline cursor-pointer text-left"
                   title="Alle Testnoten zurücksetzen"
                 >
                   ★ Simulation aktiv · Zurücksetzen
@@ -271,6 +291,7 @@ export function GradesScreen() {
                       key={y.id}
                       onClick={() => {
                         setSelectedYearId(y.id);
+                        setSelectedLessonId(null);
                         setDetailLessonId(null);
                         setExpandedIds(new Set());
                       }}
@@ -370,36 +391,29 @@ export function GradesScreen() {
               </p>
             </div>
           ) : subTab === 'list' ? (
-            <div className="space-y-2.5">
-              {/* Expand/Collapse All Toolbar */}
-              <div className="flex items-center justify-between px-0.5">
-                <span className="text-xs text-[var(--on-surface-variant)]">
-                  Klicke auf ein Fach zum Aufklappen oder öffne die Detailanalyse.
-                </span>
-                <button
-                  onClick={() => setAllExpanded(!allOpen)}
-                  className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer shrink-0"
-                >
-                  {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
-                </button>
-              </div>
-
-              {/* Single Card Accordion List */}
-              <div className="bg-[var(--surface)] border border-[var(--outline-variant)] rounded-xl overflow-hidden divide-y divide-[var(--outline-variant)]">
-                {stats.subjectStats.map((item) => {
-                  const { subject, realAvg } = item;
-                  const sims = simGrades[subject.lessonId] || [];
-                  const expanded = expandedIds.has(subject.lessonId);
-                  const subjCol = getSubjectColor(subject.subjectShort, subjectColors);
-
-                  return (
-                    <div key={subject.lessonId}>
-                      {/* Accordion Header */}
+            <>
+              {/* Desktop Master-Detail View (original desktop layout) */}
+              <div className="hidden md:grid md:grid-cols-12 gap-5 items-start">
+                {/* Left Column: Subject Selector List */}
+                <div className="md:col-span-5 bg-[var(--surface)] border border-[var(--outline-variant)] rounded-xl overflow-hidden divide-y divide-[var(--outline-variant)]">
+                  {stats.subjectStats.map((item) => {
+                    const { subject, realAvg, reportMark, hasSim } = item;
+                    const active = activeDesktopStat?.subject.lessonId === subject.lessonId;
+                    const subjCol = getSubjectColor(subject.subjectShort, subjectColors);
+                    return (
                       <button
+                        key={subject.lessonId}
                         type="button"
-                        onClick={() => toggleExpanded(subject.lessonId)}
-                        aria-expanded={expanded}
-                        className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-variant)]/35 transition cursor-pointer"
+                        onClick={() => {
+                          setSelectedLessonId(subject.lessonId);
+                          setDesktopSimInput('');
+                          setDesktopSimInvalid(false);
+                        }}
+                        className={`w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+                          active
+                            ? 'bg-[var(--primary-container)]/35 border-l-2 border-l-[var(--primary)]'
+                            : 'hover:bg-[var(--surface-variant)]/35'
+                        }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <span
@@ -415,17 +429,22 @@ export function GradesScreen() {
                             <div className="text-sm font-semibold text-[var(--on-surface)] truncate">
                               {subject.subjectLong}
                             </div>
-                            {subject.teachers && (
-                              <div className="text-[11px] text-[var(--on-surface-variant)] truncate">
-                                {subject.teachers}
-                              </div>
-                            )}
+                            <div className="text-[11px] text-[var(--on-surface-variant)] truncate tabular-nums">
+                              {[
+                                subject.teachers,
+                                `${subject.entries.length} ${
+                                  subject.entries.length === 1 ? 'Note' : 'Noten'
+                                }`,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </div>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <span
-                            className="text-base font-extrabold tabular-nums"
+                        <div className="text-right shrink-0 tabular-nums">
+                          <div
+                            className="text-sm font-bold"
                             style={{
                               color:
                                 realAvg > 0
@@ -433,24 +452,83 @@ export function GradesScreen() {
                                   : 'var(--on-surface)',
                             }}
                           >
-                            {realAvg > 0 ? fmt1(realAvg) : subject.finalMarkName || '–'}
-                            {sims.length > 0 ? ' ★' : ''}
-                          </span>
-                          <ChevronDown
-                            className={`w-4.5 h-4.5 text-[var(--on-surface-variant)] transition-transform duration-200 ${
-                              expanded ? 'rotate-180' : ''
-                            }`}
-                          />
+                            {realAvg > 0 ? fmt2(realAvg) : subject.finalMarkName || '–'}
+                            {hasSim ? ' ★' : ''}
+                          </div>
+                          {(subject.finalMarkName || reportMark > 0) && (
+                            <div className="text-[11px] text-[var(--on-surface-variant)]">
+                              Zeugnis: {subject.finalMarkName || reportMark}
+                            </div>
+                          )}
                         </div>
                       </button>
+                    );
+                  })}
+                </div>
 
-                      {/* Accordion Body */}
-                      {expanded && (
-                        <div className="border-t border-[var(--outline-variant)] bg-[var(--bg)]/45">
+                {/* Right Column: Selected Subject Inspector */}
+                {activeDesktopStat && (
+                  <div className="md:col-span-7 bg-[var(--surface)] border border-[var(--outline-variant)] rounded-xl p-5 space-y-4">
+                    {(() => {
+                      const { subject, realAvg, reportMark, vals } = activeDesktopStat;
+                      const sims = simGrades[subject.lessonId] || [];
+                      const rescue = goalFor(vals, desktopGoalTarget, 1);
+
+                      const handleDesktopAddSim = (e: React.FormEvent) => {
+                        e.preventDefault();
+                        if (!desktopSimInput.trim()) return;
+                        if (addSimGrade(subject.lessonId, desktopSimInput)) {
+                          setDesktopSimInput('');
+                          setDesktopSimInvalid(false);
+                        } else {
+                          setDesktopSimInvalid(true);
+                        }
+                      };
+
+                      return (
+                        <>
+                          {/* Inspector Header */}
+                          <div className="flex items-start justify-between gap-4">
+                            <div className="min-w-0">
+                              <h2 className="text-lg font-bold text-[var(--on-surface)] truncate">
+                                {subject.subjectLong}
+                              </h2>
+                              <p className="text-xs text-[var(--on-surface-variant)] tabular-nums">
+                                {[
+                                  subject.teachers,
+                                  `${subject.entries.length} ${
+                                    subject.entries.length === 1 ? 'Bewertung' : 'Bewertungen'
+                                  }`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </p>
+                            </div>
+                            <div className="text-right shrink-0 tabular-nums">
+                              <div
+                                className="text-2xl font-bold"
+                                style={{
+                                  color:
+                                    realAvg > 0
+                                      ? gradeColor(realAvg, darkMode)
+                                      : 'var(--on-surface)',
+                                }}
+                              >
+                                {realAvg > 0 ? fmt2(realAvg) : '–'}
+                              </div>
+                              {(subject.finalMarkName || reportMark > 0) && (
+                                <div className="text-[11px] text-[var(--on-surface-variant)]">
+                                  Zeugnis-Vorschlag: {subject.finalMarkName || reportMark}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Entered Final Mark Banner */}
                           {subject.finalMarkName && (
-                            <div className="px-4 py-2 bg-[var(--primary-container)]/35 border-b border-[var(--outline-variant)] flex items-center justify-between text-xs">
+                            <div className="px-4 py-2.5 rounded-lg bg-[var(--primary-container)]/35 border border-[var(--primary)]/25 flex items-center justify-between text-xs">
                               <span className="font-semibold text-[var(--primary)]">
-                                Zeugnisnote
+                                Eingetragene Zeugnisnote
                               </span>
                               <span className="font-bold text-sm text-[var(--primary)] tabular-nums">
                                 {subject.finalMarkName}
@@ -458,72 +536,340 @@ export function GradesScreen() {
                             </div>
                           )}
 
-                          <div className="divide-y divide-[var(--outline-variant)]/60">
-                            {subject.entries.map((e) => (
-                              <div
-                                key={e.id}
-                                className="px-4 py-2.5 flex items-center justify-between gap-3"
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <span className="font-mono-tabular text-xs text-[var(--on-surface-variant)] w-16 shrink-0">
-                                    {formatGermanDate(e.date, {
-                                      day: '2-digit',
-                                      month: '2-digit',
-                                      year: '2-digit',
-                                    })}
-                                  </span>
-                                  <span className="text-xs md:text-sm italic text-[var(--on-surface)] truncate">
-                                    {e.description || e.examType || 'Beurteilung'}
-                                  </span>
-                                </div>
-                                <span
-                                  className="text-sm font-extrabold tabular-nums shrink-0"
-                                  style={{ color: gradeColor(e.markValue, darkMode) }}
-                                >
-                                  {e.markName}
-                                </span>
-                              </div>
-                            ))}
+                          {/* Grades Table */}
+                          <div className="border border-[var(--outline-variant)] rounded-xl overflow-hidden">
+                            <table className="w-full text-left border-collapse">
+                              <thead>
+                                <tr className="border-b border-[var(--outline-variant)] bg-[var(--bg)]/60 text-[11px] font-semibold uppercase tracking-wider text-[var(--on-surface-variant)]">
+                                  <th className="py-2 px-3 w-28">Datum</th>
+                                  <th className="py-2 px-3">Beschreibung</th>
+                                  <th className="py-2 px-3 w-28">Typ</th>
+                                  <th className="py-2 px-3 w-20 text-right">Note</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-[var(--outline-variant)]">
+                                {subject.entries.map((e) => (
+                                  <tr key={e.id} className="hover:bg-[var(--surface-variant)]/25">
+                                    <td className="py-2.5 px-3 font-mono-tabular text-xs text-[var(--on-surface-variant)]">
+                                      {formatGermanDate(e.date, {
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                        year: 'numeric',
+                                      })}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-xs font-semibold text-[var(--on-surface)]">
+                                      {e.description || e.examType || 'Beurteilung'}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-xs text-[var(--on-surface-variant)]">
+                                      {e.examType || '–'}
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right">
+                                      <span
+                                        className="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-bold tabular-nums"
+                                        style={{
+                                          color: gradeColor(e.markValue, darkMode),
+                                          backgroundColor: hexToRgba(
+                                            gradeColor(e.markValue, darkMode),
+                                            0.12,
+                                          ),
+                                        }}
+                                      >
+                                        {e.markName}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
 
-                            {sims.map((g, idx) => (
-                              <div
-                                key={`sim-${idx}`}
-                                className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[var(--primary-container)]/15"
-                              >
-                                <div className="flex items-center gap-3 min-w-0">
-                                  <span className="text-xs font-bold text-[var(--primary)] w-16 shrink-0">
-                                    ★
-                                  </span>
-                                  <span className="text-xs md:text-sm font-medium text-[var(--on-surface)] truncate">
+                                {sims.map((g, idx) => (
+                                  <tr
+                                    key={`desk-sim-${idx}`}
+                                    className="bg-[var(--primary-container)]/15"
+                                  >
+                                    <td className="py-2.5 px-3 text-xs font-semibold text-[var(--primary)]">
+                                      ★ Simuliert
+                                    </td>
+                                    <td className="py-2.5 px-3 text-xs font-medium text-[var(--on-surface)]">
+                                      Testnote
+                                    </td>
+                                    <td className="py-2.5 px-3 text-xs text-[var(--on-surface-variant)]">
+                                      Simulation
+                                    </td>
+                                    <td className="py-2.5 px-3 text-right">
+                                      <div className="inline-flex items-center gap-1.5">
+                                        <span
+                                          className="inline-flex items-center justify-center px-2 py-0.5 rounded-md text-xs font-bold tabular-nums"
+                                          style={{
+                                            color: gradeColor(g.value, darkMode),
+                                            backgroundColor: hexToRgba(
+                                              gradeColor(g.value, darkMode),
+                                              0.12,
+                                            ),
+                                          }}
+                                        >
+                                          {g.label}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => removeSimGrade(subject.lessonId, idx)}
+                                          aria-label={`Testnote ${g.label} entfernen`}
+                                          className="text-[var(--on-surface-variant)] hover:text-[var(--error)] cursor-pointer"
+                                        >
+                                          <X className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+
+                          {/* Desktop Simulator & Goal Tools */}
+                          <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
+                            <div className="border border-[var(--outline-variant)] rounded-xl p-3.5 bg-[var(--bg)]/45 space-y-2.5">
+                              <div className="text-xs font-bold text-[var(--on-surface)]">
+                                Testnoten Simulator
+                              </div>
+                              <form onSubmit={handleDesktopAddSim} className="space-y-1.5">
+                                <div className="flex gap-2">
+                                  <input
+                                    type="text"
+                                    maxLength={6}
+                                    value={desktopSimInput}
+                                    onChange={(e) => {
+                                      setDesktopSimInput(e.target.value);
+                                      setDesktopSimInvalid(false);
+                                    }}
+                                    placeholder="z.B. 8+, 7/8, 9"
+                                    aria-label="Testnote hinzufügen"
+                                    className={`flex-1 min-w-0 bg-[var(--surface)] border rounded-lg px-2.5 py-1.5 text-xs text-[var(--on-surface)] outline-none ${
+                                      desktopSimInvalid
+                                        ? 'border-[var(--error)]'
+                                        : 'border-[var(--outline-variant)] focus:border-[var(--primary)]'
+                                    }`}
+                                  />
+                                  <button
+                                    type="submit"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[var(--primary)] text-[var(--on-primary)] text-xs font-semibold shrink-0 cursor-pointer hover:opacity-95"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
                                     Testnote
-                                  </span>
+                                  </button>
                                 </div>
-                                <span
-                                  className="text-sm font-extrabold tabular-nums shrink-0"
-                                  style={{ color: gradeColor(g.value, darkMode) }}
-                                >
-                                  {g.label}
-                                </span>
+                                {desktopSimInvalid && (
+                                  <p className="text-[11px] text-[var(--error)]">
+                                    Ungültige Note (1–10, z. B. 8, 8+, 7/8).
+                                  </p>
+                                )}
+                              </form>
+                              <div className="flex flex-wrap gap-1.5">
+                                {[6, 7, 8, 9, 10].map((preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => addSimGrade(subject.lessonId, String(preset))}
+                                    className="px-2 py-0.5 rounded-md border border-[var(--outline-variant)] bg-[var(--surface)] hover:border-[var(--primary)] text-[11px] font-semibold text-[var(--on-surface)] cursor-pointer tabular-nums"
+                                  >
+                                    +{preset}
+                                  </button>
+                                ))}
                               </div>
-                            ))}
+                            </div>
+
+                            <div className="border border-[var(--outline-variant)] rounded-xl p-3.5 bg-[var(--bg)]/45 space-y-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--on-surface)]">
+                                  <Target className="w-3.5 h-3.5 text-[var(--primary)]" />
+                                  Ziel-Rechner
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  {[6, 7, 8, 9, 10].map((goal) => (
+                                    <button
+                                      key={goal}
+                                      type="button"
+                                      onClick={() => setDesktopGoalTarget(goal)}
+                                      className={`w-6 h-6 rounded-md text-[11px] font-bold transition cursor-pointer tabular-nums ${
+                                        desktopGoalTarget === goal
+                                          ? 'bg-[var(--primary)] text-[var(--on-primary)]'
+                                          : 'border border-[var(--outline-variant)] bg-[var(--surface)] text-[var(--on-surface-variant)] hover:text-[var(--on-surface)]'
+                                      }`}
+                                    >
+                                      {goal}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                              <p className="text-xs text-[var(--on-surface-variant)] tabular-nums">
+                                <span className="font-semibold text-[var(--on-surface)]">
+                                  Ziel {desktopGoalTarget}:
+                                </span>{' '}
+                                {rescue.message}
+                              </p>
+                            </div>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                )}
+              </div>
+
+              {/* Mobile Accordion View */}
+              <div className="md:hidden space-y-2.5">
+                {/* Expand/Collapse All Toolbar */}
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-xs text-[var(--on-surface-variant)]">
+                    Tippe auf ein Fach für Details.
+                  </span>
+                  <button
+                    onClick={() => setAllExpanded(!allOpen)}
+                    className="text-xs font-semibold text-[var(--primary)] hover:underline cursor-pointer shrink-0"
+                  >
+                    {allOpen ? 'Alle einklappen' : 'Alle ausklappen'}
+                  </button>
+                </div>
+
+                {/* Single Card Accordion List */}
+                <div className="bg-[var(--surface)] border border-[var(--outline-variant)] rounded-xl overflow-hidden divide-y divide-[var(--outline-variant)]">
+                  {stats.subjectStats.map((item) => {
+                    const { subject, realAvg } = item;
+                    const sims = simGrades[subject.lessonId] || [];
+                    const expanded = expandedIds.has(subject.lessonId);
+                    const subjCol = getSubjectColor(subject.subjectShort, subjectColors);
+
+                    return (
+                      <div key={subject.lessonId}>
+                        {/* Accordion Header */}
+                        <button
+                          type="button"
+                          onClick={() => toggleExpanded(subject.lessonId)}
+                          aria-expanded={expanded}
+                          className="w-full px-4 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--surface-variant)]/35 transition cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className="px-2 py-0.5 rounded-md text-[11px] font-bold w-12 text-center shrink-0"
+                              style={{
+                                backgroundColor: hexToRgba(subjCol, darkMode ? 0.25 : 0.14),
+                                color: darkMode ? '#FFFFFF' : subjCol,
+                              }}
+                            >
+                              {subject.subjectShort}
+                            </span>
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-[var(--on-surface)] truncate">
+                                {subject.subjectLong}
+                              </div>
+                              {subject.teachers && (
+                                <div className="text-[11px] text-[var(--on-surface-variant)] truncate">
+                                  {subject.teachers}
+                                </div>
+                              )}
+                            </div>
                           </div>
 
-                          <div className="px-4 py-2.5 border-t border-[var(--outline-variant)]/70 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => openDetail(subject.lessonId)}
-                              className="px-3.5 py-1.5 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface)] hover:border-[var(--primary)] hover:text-[var(--primary)] text-xs font-semibold text-[var(--on-surface)] transition cursor-pointer"
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span
+                              className="text-base font-extrabold tabular-nums"
+                              style={{
+                                color:
+                                  realAvg > 0
+                                    ? gradeColor(realAvg, darkMode)
+                                    : 'var(--on-surface)',
+                              }}
                             >
-                              Details
-                            </button>
+                              {realAvg > 0 ? fmt1(realAvg) : subject.finalMarkName || '–'}
+                              {sims.length > 0 ? ' ★' : ''}
+                            </span>
+                            <ChevronDown
+                              className={`w-4.5 h-4.5 text-[var(--on-surface-variant)] transition-transform duration-200 ${
+                                expanded ? 'rotate-180' : ''
+                              }`}
+                            />
                           </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        </button>
+
+                        {/* Accordion Body */}
+                        {expanded && (
+                          <div className="border-t border-[var(--outline-variant)] bg-[var(--bg)]/45">
+                            {subject.finalMarkName && (
+                              <div className="px-4 py-2 bg-[var(--primary-container)]/35 border-b border-[var(--outline-variant)] flex items-center justify-between text-xs">
+                                <span className="font-semibold text-[var(--primary)]">
+                                  Zeugnisnote
+                                </span>
+                                <span className="font-bold text-sm text-[var(--primary)] tabular-nums">
+                                  {subject.finalMarkName}
+                                </span>
+                              </div>
+                            )}
+
+                            <div className="divide-y divide-[var(--outline-variant)]/60">
+                              {subject.entries.map((e) => (
+                                <div
+                                  key={e.id}
+                                  className="px-4 py-2.5 flex items-center justify-between gap-3"
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span className="font-mono-tabular text-xs text-[var(--on-surface-variant)] w-16 shrink-0">
+                                      {formatGermanDate(e.date, {
+                                        day: '2-digit',
+                                        month: '2-digit',
+                                        year: '2-digit',
+                                      })}
+                                    </span>
+                                    <span className="text-xs italic text-[var(--on-surface)] truncate">
+                                      {e.description || e.examType || 'Beurteilung'}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className="text-sm font-extrabold tabular-nums shrink-0"
+                                    style={{ color: gradeColor(e.markValue, darkMode) }}
+                                  >
+                                    {e.markName}
+                                  </span>
+                                </div>
+                              ))}
+
+                              {sims.map((g, idx) => (
+                                <div
+                                  key={`sim-${idx}`}
+                                  className="px-4 py-2.5 flex items-center justify-between gap-3 bg-[var(--primary-container)]/15"
+                                >
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <span className="text-xs font-bold text-[var(--primary)] w-16 shrink-0">
+                                      ★
+                                    </span>
+                                    <span className="text-xs font-medium text-[var(--on-surface)] truncate">
+                                      Testnote
+                                    </span>
+                                  </div>
+                                  <span
+                                    className="text-sm font-extrabold tabular-nums shrink-0"
+                                    style={{ color: gradeColor(g.value, darkMode) }}
+                                  >
+                                    {g.label}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+
+                            <div className="px-4 py-2.5 border-t border-[var(--outline-variant)]/70 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => openDetail(subject.lessonId)}
+                                className="px-3.5 py-1.5 rounded-lg border border-[var(--outline-variant)] bg-[var(--surface)] hover:border-[var(--primary)] hover:text-[var(--primary)] text-xs font-semibold text-[var(--on-surface)] transition cursor-pointer"
+                              >
+                                Details
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            </>
           ) : (
             /* Analytics Tab */
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -573,36 +919,42 @@ export function GradesScreen() {
       ) : (
         /* Fehlstunden Tab */
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-3.5">
-            <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--outline-variant)]">
-              <div className="text-xs font-medium text-[var(--on-surface-variant)]">Gesamt</div>
-              <div className="text-2xl font-bold text-[var(--on-surface)] mt-1 tabular-nums">
+          <div className="grid grid-cols-3 gap-2.5 md:gap-3.5">
+            <div className="bg-[var(--surface)] rounded-xl p-3 md:p-4 border border-[var(--outline-variant)]">
+              <div className="text-[11px] md:text-xs font-medium text-[var(--on-surface-variant)]">
+                Gesamt
+              </div>
+              <div className="text-xl md:text-2xl font-bold text-[var(--on-surface)] mt-1 tabular-nums">
                 {absences.length}
               </div>
             </div>
-            <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--outline-variant)]">
-              <div className="text-xs font-medium text-[var(--on-surface-variant)]">Entschuldigt</div>
-              <div className="text-2xl font-bold text-[#16A34A] mt-1 tabular-nums">
+            <div className="bg-[var(--surface)] rounded-xl p-3 md:p-4 border border-[var(--outline-variant)]">
+              <div className="text-[11px] md:text-xs font-medium text-[var(--on-surface-variant)]">
+                Entschuldigt
+              </div>
+              <div className="text-xl md:text-2xl font-bold text-[#16A34A] mt-1 tabular-nums">
                 {excusedCount}
               </div>
             </div>
-            <div className="bg-[var(--surface)] rounded-xl p-4 border border-[var(--outline-variant)]">
-              <div className="text-xs font-medium text-[var(--on-surface-variant)]">
+            <div className="bg-[var(--surface)] rounded-xl p-3 md:p-4 border border-[var(--outline-variant)]">
+              <div className="text-[11px] md:text-xs font-medium text-[var(--on-surface-variant)] truncate">
                 Unentschuldigt
               </div>
-              <div className="text-2xl font-bold text-[var(--error)] mt-1 tabular-nums">
+              <div className="text-xl md:text-2xl font-bold text-[var(--error)] mt-1 tabular-nums">
                 {unexcusedCount}
               </div>
             </div>
           </div>
 
-          {/* Fehlzeit in % Card */}
+          {/* Fehlzeit in % Card (Mobile only) */}
           {weeklyHours > 0 && (
-            <AbsencePercentCard
-              absences={absences}
-              weeklyHours={weeklyHours}
-              darkMode={darkMode}
-            />
+            <div className="md:hidden">
+              <AbsencePercentCard
+                absences={absences}
+                weeklyHours={weeklyHours}
+                darkMode={darkMode}
+              />
+            </div>
           )}
 
           {absences.length === 0 && !loading ? (
@@ -708,7 +1060,8 @@ export function GradesScreen() {
           )}
         </div>
       )}
-    </div>
+      </div>
+    </>
   );
 }
 
