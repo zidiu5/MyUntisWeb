@@ -470,6 +470,35 @@ export function getDemoClassReg(): ClassRegEntry[] {
 }
 
 export function getDemoMensa(): MensaData {
+  const stdWeek1 = [
+    { name: 'Montag', dish: 'Spaghetti Bolognese; Gemischter Salat; Apfel', allergens: ['A', 'L'] },
+    { name: 'Dienstag', dish: 'Hähnchenschnitzel mit Kartoffelpüree; Karottensalat; Joghurt', allergens: ['A', 'C', 'G'] },
+    { name: 'Mittwoch', dish: 'Lachsfilet mit Reis und Brokkoli; Zitronendressing', allergens: ['D', 'G'] },
+    { name: 'Donnerstag', dish: 'Südtiroler Schlutzkrapfen mit brauner Butter; Krautsalat', allergens: ['A', 'C', 'G'] },
+    { name: 'Freitag', dish: 'Pizza Margherita / Prosciutto; Fruchtsalat', allergens: ['A', 'G'] },
+  ];
+  const stdWeek2 = [
+    { name: 'Montag', dish: 'Penne all’Arrabbiata; Grüner Salat; Mandarine', allergens: ['A'] },
+    { name: 'Dienstag', dish: 'Rindergulasch mit Polenta; Rote-Bete-Salat', allergens: ['L'] },
+    { name: 'Mittwoch', dish: 'Knödeltris mit Krautsalat; Vanillepudding', allergens: ['A', 'C', 'G'] },
+    { name: 'Donnerstag', dish: 'Putengeschnetzeltes mit Spätzle; Gurkensalat', allergens: ['A', 'C', 'G'] },
+    { name: 'Freitag', dish: 'Kaiserschmarrn mit Apfelmus; Gemüsesuppe vorweg', allergens: ['A', 'C', 'G'] },
+  ];
+  const vegWeek1 = [
+    { name: 'Montag', dish: 'Spaghetti al Pomodoro e Basilico; Gemischter Salat; Apfel', allergens: ['A'] },
+    { name: 'Dienstag', dish: 'Gemüseschnitzel mit Kartoffelpüree; Karottensalat; Joghurt', allergens: ['A', 'G'] },
+    { name: 'Mittwoch', dish: 'Kichererbsen-Curry mit Basmatireis und Brokkoli', allergens: ['L'] },
+    { name: 'Donnerstag', dish: 'Spinat-Ricotta-Schlutzkrapfen; Krautsalat', allergens: ['A', 'C', 'G'] },
+    { name: 'Freitag', dish: 'Pizza Margherita mit Rucola; Fruchtsalat', allergens: ['A', 'G'] },
+  ];
+  const vegWeek2 = [
+    { name: 'Montag', dish: 'Vollkorn-Penne mit Grillgemüse und Pesto; Grüner Salat', allergens: ['A', 'H'] },
+    { name: 'Dienstag', dish: 'Linsen-Ragout mit Polenta; Rote-Bete-Salat', allergens: ['L'] },
+    { name: 'Mittwoch', dish: 'Kräuterknödel mit Käsesauce; Krautsalat; Obst', allergens: ['A', 'C', 'G'] },
+    { name: 'Donnerstag', dish: 'Gemüsepfanne mit Spätzle; Gurkensalat', allergens: ['A', 'C', 'G'] },
+    { name: 'Freitag', dish: 'Kaiserschmarrn mit Apfelmus; Gemüsesuppe vorweg', allergens: ['A', 'C', 'G'] },
+  ];
+
   return {
     fromCache: false,
     legend: {
@@ -483,45 +512,19 @@ export function getDemoMensa(): MensaData {
     plans: [
       {
         key: 'Winter_Standard',
-        title: 'Winterplan Standard',
-        weeks: [
-          {
-            name: 'Woche_1',
-            days: [
-              { name: 'Montag', dish: 'Spaghetti Bolognese; Gemischter Salat; Apfel', allergens: ['A', 'L'] },
-              { name: 'Dienstag', dish: 'Hähnchenschnitzel mit Kartoffelpüree; Karottensalat; Joghurt', allergens: ['A', 'C', 'G'] },
-              { name: 'Mittwoch', dish: 'Lachsfilet mit Reis und Brokkoli; Zitronendressing', allergens: ['D', 'G'] },
-              { name: 'Donnerstag', dish: 'Südtiroler Schlutzkrapfen mit brauner Butter; Krautsalat', allergens: ['A', 'C', 'G'] },
-              { name: 'Freitag', dish: 'Pizza Margherita / Prosciutto; Fruchtsalat', allergens: ['A', 'G'] },
-            ],
-          },
-          {
-            name: 'Woche_2',
-            days: [
-              { name: 'Montag', dish: 'Penne all’Arrabbiata; Grüner Salat; Mandarine', allergens: ['A'] },
-              { name: 'Dienstag', dish: 'Rindergulasch mit Polenta; Rote-Bete-Salat', allergens: ['L'] },
-              { name: 'Mittwoch', dish: 'Knödeltris mit Krautsalat; Vanillepudding', allergens: ['A', 'C', 'G'] },
-              { name: 'Donnerstag', dish: 'Putengeschnetzeltes mit Spätzle; Gurkensalat', allergens: ['A', 'C', 'G'] },
-              { name: 'Freitag', dish: 'Kaiserschmarrn mit Apfelmus; Gemüsesuppe vorweg', allergens: ['A', 'C', 'G'] },
-            ],
-          },
-        ],
+        title: 'Mensa St. Michael - Winter (Standard)',
+        weeks: [1, 2, 3, 4, 5, 6].map((n) => ({
+          name: `Woche_${n}`,
+          days: n % 2 === 1 ? stdWeek1 : stdWeek2,
+        })),
       },
       {
         key: 'Winter_Vegetarisch',
-        title: 'Winterplan Vegetarisch',
-        weeks: [
-          {
-            name: 'Woche_1',
-            days: [
-              { name: 'Montag', dish: 'Spaghetti al Pomodoro e Basilico; Gemischter Salat; Apfel', allergens: ['A'] },
-              { name: 'Dienstag', dish: 'Gemüseschnitzel mit Kartoffelpüree; Karottensalat; Joghurt', allergens: ['A', 'G'] },
-              { name: 'Mittwoch', dish: 'Kichererbsen-Curry mit Basmatireis und Brokkoli', allergens: ['L'] },
-              { name: 'Donnerstag', dish: 'Spinat-Ricotta-Schlutzkrapfen; Krautsalat', allergens: ['A', 'C', 'G'] },
-              { name: 'Freitag', dish: 'Pizza Margherita mit Rucola; Fruchtsalat', allergens: ['A', 'G'] },
-            ],
-          },
-        ],
+        title: 'Mensa St. Michael - Winter (Vegetarisch)',
+        weeks: [1, 2, 3, 4, 5, 6].map((n) => ({
+          name: `Woche_${n}`,
+          days: n % 2 === 1 ? vegWeek1 : vegWeek2,
+        })),
       },
     ],
   };

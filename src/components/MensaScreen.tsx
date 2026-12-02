@@ -13,6 +13,11 @@ import { useApp } from '../context/AppContext';
 import { fetchMensa, localPrefs } from '../services/untisApi';
 import { MensaData } from '../types/untis';
 import { getIsoWeek, parseIsoDate, todayIso } from '../utils/dates';
+import {
+  filterPlansForCurrentSeason,
+  getCurrentMensaWeekIndex,
+  getMensaDisplayDateForWeekOffset,
+} from '../utils/mensa';
 
 export function MensaScreen() {
   const { session, setRoute } = useApp();
@@ -41,26 +46,41 @@ export function MensaScreen() {
     loadMensa();
   }, [loadMensa]);
 
-  const toggleVeg = (veg: boolean) => {
-    setIsVegetarian(veg);
-    localPrefs.setMensaVeg(veg);
-    setWeekIdx(0);
-  };
+  const today = todayIso();
+
+  const seasonalPlans = useMemo(
+    () => (data?.plans.length ? filterPlansForCurrentSeason(data.plans, today) : []),
+    [data, today],
+  );
 
   const activePlan = useMemo(() => {
-    if (!data?.plans.length) return null;
-    const match = data.plans.find((p) =>
+    if (!seasonalPlans.length) return null;
+    const match = seasonalPlans.find((p) =>
       isVegetarian
         ? p.key.toLowerCase().includes('veg') || p.title.toLowerCase().includes('veg')
         : !p.key.toLowerCase().includes('veg') && !p.title.toLowerCase().includes('veg'),
     );
-    return match || data.plans[0];
-  }, [data, isVegetarian]);
+    return match || seasonalPlans[0];
+  }, [seasonalPlans, isVegetarian]);
 
-  const weeks = activePlan?.weeks || [];
+  const weeks = useMemo(() => activePlan?.weeks || [], [activePlan]);
+  const defaultWeekIdx = useMemo(
+    () => getCurrentMensaWeekIndex(weeks.length, today),
+    [weeks.length, today],
+  );
+
+  useEffect(() => {
+    setWeekIdx(defaultWeekIdx);
+  }, [defaultWeekIdx, activePlan?.key]);
+
+  const toggleVeg = (veg: boolean) => {
+    setIsVegetarian(veg);
+    localPrefs.setMensaVeg(veg);
+  };
+
   const safeWeekIdx = Math.min(weekIdx, Math.max(0, weeks.length - 1));
   const currentWeek = weeks[safeWeekIdx] || null;
-  const currentKw = getIsoWeek(todayIso());
+  const displayKw = getIsoWeek(getMensaDisplayDateForWeekOffset(safeWeekIdx, defaultWeekIdx, today));
 
   const todayWeekdayName = useMemo(() => {
     const day = parseIsoDate(todayIso()).getDay();
@@ -140,7 +160,7 @@ export function MensaScreen() {
                 <ChevronLeft className="w-4 h-4" />
               </button>
               <span className="text-xs font-semibold text-[var(--on-surface)] px-2 tabular-nums">
-                {currentWeek?.name.replace(/_/g, ' ')} · KW {currentKw} ({safeWeekIdx + 1}/
+                {currentWeek?.name.replace(/_/g, ' ')} · KW {displayKw} ({safeWeekIdx + 1}/
                 {weeks.length})
               </span>
               <button

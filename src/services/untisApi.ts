@@ -869,31 +869,77 @@ export async function fetchMensa(session: UserSession): Promise<MensaData> {
 }
 
 // ── Schwarzes Brett ──────────────────────────────────────────
+const IMAGE_EXT_MIME: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  bmp: 'image/bmp',
+  svg: 'image/svg+xml',
+  avif: 'image/avif',
+};
+
+function inferImageMimeFromName(name?: string): string | undefined {
+  if (!name) return undefined;
+  const match = name.trim().toLowerCase().match(/\.([a-z0-9]+)$/);
+  return match ? IMAGE_EXT_MIME[match[1]] : undefined;
+}
+
 export function isImageAttachment(att: BoardAttachment): boolean {
   const mime = (att.mime || '').toLowerCase();
   if (mime.startsWith('image/')) return true;
-  return /\.(png|jpe?g|gif|webp|bmp|svg|avif)$/i.test(att.name || '');
+  return Boolean(inferImageMimeFromName(att.name));
 }
 
 function normalizeBoardApiPath(raw?: string): string | null {
   if (!raw || typeof raw !== 'string') return null;
   const cleaned = raw.trim().replace(/^https?:\/\/board\.zidiu1\.com/i, '');
   if (cleaned.startsWith('/api/v1/')) return cleaned;
+  if (
+    cleaned.startsWith('/schools/') ||
+    cleaned.startsWith('/attachments/') ||
+    cleaned.startsWith('/files/')
+  ) {
+    return `/api/v1${cleaned}`;
+  }
   return null;
 }
 
-export async function fetchBoardAttachmentBlob(
+function isDirectExternalImageUrl(raw?: string): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  const s = raw.trim();
+  if (s.startsWith('data:image/') || s.startsWith('blob:') || s.startsWith('/assets/')) return true;
+  if (/^https?:\/\//i.test(s) && !/^https?:\/\/board\.zidiu1\.com/i.test(s)) return true;
+  return false;
+}
+
+export interface ResolvedBoardAttachment {
+  src: string;
+  isObjectUrl: boolean;
+}
+
+export async function resolveBoardAttachmentSrc(
   context: BoardContext,
   postId: string,
   att: BoardAttachment,
-): Promise<Blob | null> {
+): Promise<ResolvedBoardAttachment | null> {
+  const externalDirect = [att.previewUrl, att.url, att.downloadUrl].find(isDirectExternalImageUrl);
+  if (externalDirect) {
+    return { src: externalDirect, isObjectUrl: false };
+  }
+
   const candidates = Array.from(
     new Set(
       [
+        normalizeBoardApiPath(att.previewUrl),
         normalizeBoardApiPath(att.url),
         normalizeBoardApiPath(att.downloadUrl),
         `/api/v1/schools/${context.schoolId}/classes/${context.classId}/attachments/${att.id}`,
+        `/api/v1/schools/${context.schoolId}/classes/${context.classId}/attachments/${att.id}/download`,
         `/api/v1/schools/${context.schoolId}/classes/${context.classId}/posts/${postId}/attachments/${att.id}`,
+        `/api/v1/schools/${context.schoolId}/classes/${context.classId}/posts/${postId}/attachments/${att.id}/download`,
+        `/api/v1/schools/${context.schoolId}/classes/${context.classId}/files/${att.id}`,
         `/api/v1/files/${att.id}`,
       ].filter((x): x is string => Boolean(x)),
     ),
@@ -912,14 +958,80 @@ export async function fetchBoardAttachmentBlob(
       });
       if (!res.ok) continue;
       const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (ct.includes('application/json')) continue;
-      const blob = await res.blob();
-      if (blob.size > 0) return blob;
+      if (ct.includes('application/json')) {
+        try {
+          const json = await res.json();
+          const signedUrl =
+            json?.url ||
+            json?.downloadUrl ||
+            json?.signedUrl ||
+            json?.data?.url ||
+            json?.data?.downloadUrl ||
+            json?.data?.signedUrl;
+          if (typeof signedUrl === 'string' && signedUrl.startsWith('http')) {
+            try {
+              const directRes = await fetch(signedUrl);
+              if (directRes.ok) {
+                const directBlob = await directRes.blob();
+                if (directBlob.size > 0) {
+                  return { src: URL.createObjectURL(directBlob), isObjectUrl: true };
+                }
+              }
+            } catch {
+              // S3/R2 signed URL may disallow fetch() CORS while working cleanly in <img src>
+              return { src: signedUrl, isObjectUrl: false };
+            }
+          }
+        } catch {
+          // ignore malformed JSON
+        }
+        continue;
+      }
+      const rawBlob = await res.blob();
+      if (rawBlob.size > 0) {
+        const desiredMime =
+          rawBlob.type && rawBlob.type !== 'application/octet-stream'
+            ? rawBlob.type
+            : att.mime || inferImageMimeFromName(att.name) || 'application/octet-stream';
+        const typedBlob =
+          rawBlob.type === desiredMime ? rawBlob : new Blob([rawBlob], { type: desiredMime });
+        return { src: URL.createObjectURL(typedBlob), isObjectUrl: true };
+      }
     } catch {
       // try next endpoint variant
     }
   }
   return null;
+}
+
+export async function fetchBoardAttachmentBlob(
+  context: BoardContext,
+  postId: string,
+  att: BoardAttachment,
+): Promise<Blob | null> {
+  const resolved = await resolveBoardAttachmentSrc(context, postId, att);
+  if (!resolved) return null;
+  try {
+    const r = await fetch(resolved.src);
+    const blob = r.ok ? await r.blob() : null;
+    if (resolved.isObjectUrl) URL.revokeObjectURL(resolved.src);
+    return blob;
+  } catch {
+    if (resolved.isObjectUrl) URL.revokeObjectURL(resolved.src);
+    return null;
+  }
+}
+
+function normalizeBoardAttachment(raw: any): BoardAttachment {
+  return {
+    id: String(raw?.id ?? ''),
+    name: String(raw?.name || raw?.filename || raw?.originalName || 'Anhang'),
+    mime: String(raw?.mime || raw?.mimeType || raw?.contentType || ''),
+    size: Number(raw?.size ?? raw?.bytes ?? 0),
+    url: typeof raw?.url === 'string' ? raw.url : undefined,
+    downloadUrl: typeof raw?.downloadUrl === 'string' ? raw.downloadUrl : undefined,
+    previewUrl: typeof raw?.previewUrl === 'string' ? raw.previewUrl : undefined,
+  };
 }
 
 export async function fetchBoard(
@@ -964,8 +1076,17 @@ export async function fetchBoard(
     }),
   });
   const postsData = await postsRes.json();
+  const normalizedPosts: BoardPost[] = (postsData?.posts || [])
+    .filter((p: any) => !p.deleted)
+    .map((p: any) => ({
+      ...p,
+      attachments: Array.isArray(p.attachments)
+        ? p.attachments.map(normalizeBoardAttachment)
+        : [],
+    }));
+
   return {
-    posts: (postsData?.posts || []).filter((p: BoardPost) => !p.deleted),
+    posts: normalizedPosts,
     stats: postsData?.board || null,
     context,
   };

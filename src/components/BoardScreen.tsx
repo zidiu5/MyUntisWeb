@@ -21,6 +21,7 @@ import {
   fetchBoardAttachmentBlob,
   isImageAttachment,
   localPrefs,
+  resolveBoardAttachmentSrc,
 } from '../services/untisApi';
 import {
   BoardAttachment,
@@ -46,6 +47,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function isUsableStaticPreview(url?: string): url is string {
+  if (!url) return false;
+  return (
+    url.startsWith('data:image/') ||
+    url.startsWith('blob:') ||
+    url.startsWith('/assets/') ||
+    (/^https?:\/\//i.test(url) && !/^https?:\/\/board\.zidiu1\.com/i.test(url))
+  );
+}
+
 export function BoardScreen() {
   const { session, setRoute, showToast } = useApp();
   const [posts, setPosts] = useState<BoardPost[]>([]);
@@ -67,6 +78,9 @@ export function BoardScreen() {
     null,
   );
   const createdObjectUrlsRef = useRef<string[]>([]);
+  const attemptedImageIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+  const boardGenerationRef = useRef(0);
 
   const [storageOpen, setStorageOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -79,9 +93,11 @@ export function BoardScreen() {
   const [formAttachments, setFormAttachments] = useState<BoardAttachment[]>([]);
   const [localAddedBytes, setLocalAddedBytes] = useState(0);
 
-  // Cleanup created object URLs on unmount
+  // Track mount lifetime (StrictMode-safe) and revoke created object URLs on unmount
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       for (const url of createdObjectUrlsRef.current) {
         URL.revokeObjectURL(url);
       }
@@ -91,19 +107,28 @@ export function BoardScreen() {
 
   const loadBoard = useCallback(async () => {
     if (!session) return;
+    boardGenerationRef.current += 1;
+    const gen = boardGenerationRef.current;
     setLoading(true);
     setError(null);
+    attemptedImageIdsRef.current.clear();
+    setLoadingImageIds({});
+    setFailedImageIds({});
     try {
       const res = await fetchBoard(session);
+      if (!mountedRef.current || boardGenerationRef.current !== gen) return;
       setPosts(res.posts);
       setStats(res.stats);
       setBoardContext(res.context);
       setLocalAddedBytes(0);
       setDoneIds(localPrefs.getBoardDoneIds(session.accountId));
     } catch (e: unknown) {
+      if (!mountedRef.current || boardGenerationRef.current !== gen) return;
       setError(e instanceof Error ? e.message : 'Schwarzes Brett konnte nicht geladen werden');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && boardGenerationRef.current === gen) {
+        setLoading(false);
+      }
     }
   }, [session]);
 
@@ -127,55 +152,61 @@ export function BoardScreen() {
   useEffect(() => {
     if (!boardContext || posts.length === 0) return;
 
+    const gen = boardGenerationRef.current;
     const toFetch: { postId: string; att: BoardAttachment }[] = [];
     for (const post of posts) {
       for (const att of post.attachments) {
         if (
           isImageAttachment(att) &&
-          !att.previewUrl &&
-          !imageUrls[att.id] &&
-          !loadingImageIds[att.id] &&
-          !failedImageIds[att.id]
+          !isUsableStaticPreview(att.previewUrl) &&
+          !attemptedImageIdsRef.current.has(att.id)
         ) {
+          attemptedImageIdsRef.current.add(att.id);
           toFetch.push({ postId: post.id, att });
         }
       }
     }
     if (toFetch.length === 0) return;
 
-    let cancelled = false;
     setLoadingImageIds((prev) => {
       const next = { ...prev };
       for (const item of toFetch) next[item.att.id] = true;
       return next;
     });
 
-    Promise.all(
-      toFetch.map(async ({ postId, att }) => {
-        const blob = await fetchBoardAttachmentBlob(boardContext, postId, att);
-        if (cancelled) return;
-        if (blob) {
-          const objUrl = URL.createObjectURL(blob);
-          createdObjectUrlsRef.current.push(objUrl);
-          setImageUrls((prev) => ({ ...prev, [att.id]: objUrl }));
-        } else {
+    for (const { postId, att } of toFetch) {
+      resolveBoardAttachmentSrc(boardContext, postId, att)
+        .then((resolved) => {
+          if (!mountedRef.current || boardGenerationRef.current !== gen) {
+            if (resolved?.isObjectUrl) URL.revokeObjectURL(resolved.src);
+            return;
+          }
+          if (resolved) {
+            if (resolved.isObjectUrl) createdObjectUrlsRef.current.push(resolved.src);
+            setImageUrls((prev) => ({ ...prev, [att.id]: resolved.src }));
+          } else {
+            setFailedImageIds((prev) => ({ ...prev, [att.id]: true }));
+          }
+        })
+        .catch(() => {
+          if (!mountedRef.current || boardGenerationRef.current !== gen) return;
           setFailedImageIds((prev) => ({ ...prev, [att.id]: true }));
-        }
-        setLoadingImageIds((prev) => {
-          const next = { ...prev };
-          delete next[att.id];
-          return next;
+        })
+        .finally(() => {
+          if (!mountedRef.current || boardGenerationRef.current !== gen) return;
+          setLoadingImageIds((prev) => {
+            if (!prev[att.id]) return prev;
+            const next = { ...prev };
+            delete next[att.id];
+            return next;
+          });
         });
-      }),
-    );
-
-    return () => {
-      cancelled = true;
-    };
-  }, [posts, boardContext, imageUrls, loadingImageIds, failedImageIds]);
+    }
+  }, [posts, boardContext]);
 
   const handleDownloadAttachment = async (postId: string, att: BoardAttachment) => {
-    const directUrl = att.previewUrl || imageUrls[att.id];
+    const directUrl =
+      imageUrls[att.id] || (isUsableStaticPreview(att.previewUrl) ? att.previewUrl : undefined);
     if (directUrl) {
       const a = document.createElement('a');
       a.href = directUrl;
@@ -593,7 +624,9 @@ export function BoardScreen() {
                 {imageAttachments.length > 0 && (
                   <div className="space-y-2 pt-1">
                     {imageAttachments.map((att) => {
-                      const resolvedSrc = att.previewUrl || imageUrls[att.id];
+                      const resolvedSrc =
+                        imageUrls[att.id] ||
+                        (isUsableStaticPreview(att.previewUrl) ? att.previewUrl : undefined);
                       const isLoadingImg = loadingImageIds[att.id];
                       const hasFailed = failedImageIds[att.id];
 
@@ -625,8 +658,16 @@ export function BoardScreen() {
                               Bild wird geladen…
                             </div>
                           ) : (
-                            <div className="px-3 py-4 text-xs text-[var(--on-surface-variant)] text-center">
-                              Vorschau nicht verfügbar
+                            <div className="px-3 py-4 flex items-center justify-between gap-2 text-xs text-[var(--on-surface-variant)]">
+                              <span>Vorschau nicht verfügbar</span>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadAttachment(post.id, att)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[var(--outline-variant)] bg-[var(--surface)] text-[11px] font-semibold text-[var(--on-surface)] cursor-pointer hover:border-[var(--primary)]"
+                              >
+                                <Download className="w-3 h-3" />
+                                Laden
+                              </button>
                             </div>
                           )}
 

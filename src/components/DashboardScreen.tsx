@@ -25,6 +25,7 @@ import { AppRoute, Exam, Homework, Lesson, MensaData } from '../types/untis';
 import { getSubjectColor, gradeColor, hexToRgba } from '../utils/colors';
 import { computeSubjectStats } from '../utils/grades';
 import { daysBetween, formatGermanDate, parseIsoDate, todayIso } from '../utils/dates';
+import { filterPlansForCurrentSeason, getCurrentMensaWeekIndex } from '../utils/mensa';
 
 export function DashboardScreen() {
   const { session, setRoute, darkMode, subjectColors, registerKnownSubjects } = useApp();
@@ -123,6 +124,7 @@ export function DashboardScreen() {
 
   const todayMensaMenus = useMemo(() => {
     if (!mensaData?.plans.length) return [];
+    const seasonalPlans = filterPlansForCurrentSeason(mensaData.plans, today);
     const day = parseIsoDate(today).getDay();
     const weekdayNames: Record<number, string> = {
       1: 'Montag',
@@ -132,9 +134,10 @@ export function DashboardScreen() {
       5: 'Freitag',
     };
     const targetName = weekdayNames[day] || 'Montag';
-    return mensaData.plans
+    return seasonalPlans
       .map((plan) => {
-        const week = plan.weeks[0];
+        const weekIdx = getCurrentMensaWeekIndex(plan.weeks.length, today);
+        const week = plan.weeks[weekIdx] || plan.weeks[0];
         const d = week?.days.find((x) => x.name === targetName) || week?.days[0];
         return d?.dish ? { planTitle: plan.title, dayName: d.name, dish: d.dish } : null;
       })
