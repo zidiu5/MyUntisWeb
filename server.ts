@@ -272,11 +272,10 @@ async function startServer() {
   });
 
   // ── Android APK Download ────────────────────────────────────
+  const DEFAULT_APK_URL =
+    'https://github.com/zidiu5/MyUntis/releases/download/latest/MyUntis.apk';
+
   const resolveApkSource = () => {
-    const externalUrl = (process.env.APK_DOWNLOAD_URL || '').trim();
-    if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
-      return { available: true as const, kind: 'redirect' as const, target: externalUrl };
-    }
     const candidates = [
       path.resolve(__dirname, 'public', 'myuntis.apk'),
       path.resolve(__dirname, 'dist', 'myuntis.apk'),
@@ -286,6 +285,10 @@ async function startServer() {
         return { available: true as const, kind: 'file' as const, target: filePath };
       }
     }
+    const externalUrl = (process.env.APK_DOWNLOAD_URL || DEFAULT_APK_URL).trim();
+    if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
+      return { available: true as const, kind: 'redirect' as const, target: externalUrl };
+    }
     return { available: false as const };
   };
 
@@ -294,18 +297,24 @@ async function startServer() {
     res.json({ available: source.available, downloadUrl: source.available ? '/api/download-apk' : null });
   });
 
-  app.get('/api/download-apk', (_req, res) => {
+  app.get('/api/download-apk', async (_req, res) => {
     const source = resolveApkSource();
     if (!source.available) {
       res.status(404).json({ error: 'apk_not_configured' });
       return;
     }
-    if (source.kind === 'redirect') {
-      res.redirect(302, source.target);
+    if (source.kind === 'file') {
+      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+      res.download(source.target, 'MyUntis.apk');
       return;
     }
-    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.download(source.target, 'MyUntis.apk');
+    try {
+      const headRes = await fetch(source.target, { method: 'HEAD', redirect: 'manual' });
+      const resolvedLocation = headRes.headers.get('location');
+      res.redirect(302, resolvedLocation || source.target);
+    } catch {
+      res.redirect(302, source.target);
+    }
   });
 
   // ── Frontend Serving (Vite Dev Middleware or Static Dist) ────

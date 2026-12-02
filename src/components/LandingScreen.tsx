@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Download, GraduationCap, Moon, Smartphone, Sun, X } from 'lucide-react';
+import { ArrowRight, Download, GraduationCap, Moon, Sun } from 'lucide-react';
 import dashboardDesktopImg from '../assets/screenshots/dashboard-desktop.png';
 import stundenplanDesktopImg from '../assets/screenshots/stundenplan-desktop.png';
 import notenDesktopImg from '../assets/screenshots/noten-desktop.png';
@@ -90,8 +90,6 @@ export function LandingScreen() {
   } = useApp();
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [apkModalOpen, setApkModalOpen] = useState(false);
-  const [apkChecking, setApkChecking] = useState(false);
 
   useEffect(() => {
     if (authDialogRequested) {
@@ -99,38 +97,6 @@ export function LandingScreen() {
       clearAuthDialogRequest();
     }
   }, [authDialogRequested, clearAuthDialogRequest]);
-
-  useEffect(() => {
-    if (!apkModalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setApkModalOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [apkModalOpen]);
-
-  const handleDownloadApk = async () => {
-    if (apkChecking) return;
-    setApkChecking(true);
-    try {
-      const res = await fetch('/api/apk-status');
-      const data = res.ok ? await res.json() : null;
-      if (data?.available && data?.downloadUrl) {
-        const a = document.createElement('a');
-        a.href = data.downloadUrl;
-        a.download = 'MyUntis.apk';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        return;
-      }
-    } catch {
-      // fall back to info dialog
-    } finally {
-      setApkChecking(false);
-    }
-    setApkModalOpen(true);
-  };
 
   const scrollToSection = (id: string) => {
     const el = document.getElementById(id);
@@ -234,15 +200,14 @@ export function LandingScreen() {
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={handleDownloadApk}
-                  disabled={apkChecking}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-[var(--outline)] bg-[var(--surface)] text-sm font-semibold text-[var(--on-surface)] whitespace-nowrap hover:border-[var(--primary)] hover:text-[var(--primary)] transition disabled:opacity-60 cursor-pointer"
+                <a
+                  href="/api/download-apk"
+                  download="MyUntis.apk"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-[var(--outline)] bg-[var(--surface)] text-sm font-semibold text-[var(--on-surface)] whitespace-nowrap hover:border-[var(--primary)] hover:text-[var(--primary)] transition cursor-pointer"
                 >
                   <Download className="w-4 h-4 shrink-0" />
-                  <span>{apkChecking ? 'Wird geprüft…' : 'Download APK'}</span>
-                </button>
+                  <span>Download APK</span>
+                </a>
 
                 <button
                   type="button"
@@ -512,79 +477,6 @@ export function LandingScreen() {
       </footer>
 
       <AuthModal open={authModalOpen} onClose={() => setAuthModalOpen(false)} />
-
-      {apkModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setApkModalOpen(false);
-          }}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Android APK herunterladen"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--outline-variant)] p-6 shadow-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[var(--primary-container)] text-[var(--on-primary-container)] flex items-center justify-center shrink-0">
-                  <Smartphone className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-[var(--on-surface)]">
-                    MyUntis für Android (APK)
-                  </h3>
-                  <p className="text-xs text-[var(--on-surface-variant)]">
-                    Direkte Installation oder Nutzung im mobilen Browser
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setApkModalOpen(false)}
-                aria-label="Schließen"
-                className="p-1.5 rounded-lg text-[var(--on-surface-variant)] hover:bg-[var(--surface-variant)] hover:text-[var(--on-surface)] cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="rounded-xl border border-[var(--outline-variant)] bg-[var(--bg)] p-4 space-y-2 text-xs text-[var(--on-surface-variant)] leading-relaxed">
-              <p className="font-semibold text-[var(--on-surface)]">
-                Aktuell ist keine APK-Datei auf dem Server hinterlegt.
-              </p>
-              <p>
-                Sobald die kompilierte Android-Installationsdatei bereitgestellt ist, startet über
-                diesen Button direkt der APK-Download.
-              </p>
-              <p>
-                Bis dahin kannst du MyUntis auf Android im Browser über das Menü{' '}
-                <strong className="text-[var(--on-surface)]">„Zum Startbildschirm hinzufügen“</strong>{' '}
-                wie eine App nutzen.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setApkModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-[var(--outline)] text-xs font-semibold text-[var(--on-surface)] hover:bg-[var(--surface-variant)]/50 transition cursor-pointer"
-              >
-                Schließen
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setApkModalOpen(false);
-                  setAuthModalOpen(true);
-                }}
-                className="px-4 py-2 rounded-xl bg-[var(--primary)] text-[var(--on-primary)] text-xs font-semibold hover:opacity-95 transition cursor-pointer"
-              >
-                Im Browser anmelden
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
