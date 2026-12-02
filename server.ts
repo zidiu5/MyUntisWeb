@@ -1,5 +1,4 @@
 import express from 'express';
-import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -268,52 +267,6 @@ async function startServer() {
       res.status(upstream.status).type(contentType).send(buf);
     } catch (err: any) {
       res.status(502).json({ error: 'board_unavailable', message: err?.message });
-    }
-  });
-
-  // ── Android APK Download ────────────────────────────────────
-  const DEFAULT_APK_URL =
-    'https://github.com/zidiu5/MyUntis/releases/download/latest/MyUntis.apk';
-
-  const resolveApkSource = () => {
-    const candidates = [
-      path.resolve(__dirname, 'public', 'myuntis.apk'),
-      path.resolve(__dirname, 'dist', 'myuntis.apk'),
-    ];
-    for (const filePath of candidates) {
-      if (fs.existsSync(filePath)) {
-        return { available: true as const, kind: 'file' as const, target: filePath };
-      }
-    }
-    const externalUrl = (process.env.APK_DOWNLOAD_URL || DEFAULT_APK_URL).trim();
-    if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
-      return { available: true as const, kind: 'redirect' as const, target: externalUrl };
-    }
-    return { available: false as const };
-  };
-
-  app.get('/api/apk-status', (_req, res) => {
-    const source = resolveApkSource();
-    res.json({ available: source.available, downloadUrl: source.available ? '/api/download-apk' : null });
-  });
-
-  app.get('/api/download-apk', async (_req, res) => {
-    const source = resolveApkSource();
-    if (!source.available) {
-      res.status(404).json({ error: 'apk_not_configured' });
-      return;
-    }
-    if (source.kind === 'file') {
-      res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-      res.download(source.target, 'MyUntis.apk');
-      return;
-    }
-    try {
-      const headRes = await fetch(source.target, { method: 'HEAD', redirect: 'manual' });
-      const resolvedLocation = headRes.headers.get('location');
-      res.redirect(302, resolvedLocation || source.target);
-    } catch {
-      res.redirect(302, source.target);
     }
   });
 

@@ -201,8 +201,9 @@ export function LandingScreen() {
                 </button>
 
                 <a
-                  href="/api/download-apk"
-                  download="MyUntis.apk"
+                  href="https://github.com/zidiu5/MyUntis/releases/download/latest/MyUntis.apk"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-[var(--outline)] bg-[var(--surface)] text-sm font-semibold text-[var(--on-surface)] whitespace-nowrap hover:border-[var(--primary)] hover:text-[var(--primary)] transition cursor-pointer"
                 >
                   <Download className="w-4 h-4 shrink-0" />
