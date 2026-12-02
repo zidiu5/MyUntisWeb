@@ -1,4 +1,5 @@
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -268,6 +269,43 @@ async function startServer() {
     } catch (err: any) {
       res.status(502).json({ error: 'board_unavailable', message: err?.message });
     }
+  });
+
+  // ── Android APK Download ────────────────────────────────────
+  const resolveApkSource = () => {
+    const externalUrl = (process.env.APK_DOWNLOAD_URL || '').trim();
+    if (externalUrl && /^https?:\/\//i.test(externalUrl)) {
+      return { available: true as const, kind: 'redirect' as const, target: externalUrl };
+    }
+    const candidates = [
+      path.resolve(__dirname, 'public', 'myuntis.apk'),
+      path.resolve(__dirname, 'dist', 'myuntis.apk'),
+    ];
+    for (const filePath of candidates) {
+      if (fs.existsSync(filePath)) {
+        return { available: true as const, kind: 'file' as const, target: filePath };
+      }
+    }
+    return { available: false as const };
+  };
+
+  app.get('/api/apk-status', (_req, res) => {
+    const source = resolveApkSource();
+    res.json({ available: source.available, downloadUrl: source.available ? '/api/download-apk' : null });
+  });
+
+  app.get('/api/download-apk', (_req, res) => {
+    const source = resolveApkSource();
+    if (!source.available) {
+      res.status(404).json({ error: 'apk_not_configured' });
+      return;
+    }
+    if (source.kind === 'redirect') {
+      res.redirect(302, source.target);
+      return;
+    }
+    res.setHeader('Content-Type', 'application/vnd.android.package-archive');
+    res.download(source.target, 'MyUntis.apk');
   });
 
   // ── Frontend Serving (Vite Dev Middleware or Static Dist) ────
